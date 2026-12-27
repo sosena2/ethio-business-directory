@@ -66,7 +66,8 @@ docker compose up --build -d
 docker compose ps
 ```
 
-Open the gateway health endpoint at <http://localhost:8080/health>. Stop the services with:
+Open the frontend at <http://localhost:5173> and the gateway health endpoint at
+<http://localhost:8080/health>. Stop the services with:
 
 ```bash
 docker compose down
@@ -91,9 +92,11 @@ Colab link:[https://colab.research.google.com/drive/1NmrOh1t2NZkDxUuf5claKnvDJSc
 
 ## Run the frontend
 
-The frontend is a React + Vite application located in `frontend/` (not a service in the root Compose file).
+The frontend is a React + Vite application located in `frontend/` and is included in the root Compose stack.
 
 UI design / Figma prototype: <https://ethiopian-business-directory.ai.studio/>
+
+In development, Vite proxies `/api/*` and `/reports/*` to the API gateway. Compose sets the proxy target to the `api-gateway` service, keeping browser requests same-origin. Set `VITE_USE_MOCKS=true` only when running without backend services.
 
 1. Copy the environment template and configure variables as needed:
 
@@ -106,7 +109,8 @@ Frontend environment variables (`frontend/.env.example`):
 
 | Variable | Default | Description |
 | --- | --- | --- |
-| `VITE_API_BASE_URL` | `http://localhost:8080` | Base URL for the Nginx API gateway (`/api/*` and `/reports/*`) |
+| `VITE_API_BASE_URL` | `/` | Same-origin API path; Vite proxies API and reports requests to the gateway |
+| `VITE_API_PROXY_TARGET` | `http://localhost:8080` | Gateway target used by Vite; Compose overrides this with `http://api-gateway` |
 | `VITE_USE_MOCKS` | `false` | Set to `true` to use local mock fixtures in `frontend/src/mocks/` when backend services are offline |
 
 2. Install dependencies and start the development server:

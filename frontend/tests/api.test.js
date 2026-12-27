@@ -12,9 +12,30 @@ import {
 } from '../src/services/api.js';
 
 describe('API client (services/api.js)', () => {
+  it('uses public search through the same-origin Vite proxy when signed out', async () => {
+    vi.stubEnv('VITE_API_BASE_URL', '/');
+    vi.stubEnv('VITE_USE_MOCKS', 'false');
+    window.localStorage.removeItem('access_token');
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response('[]', {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      })
+    );
+    vi.stubGlobal('fetch', fetchMock);
+
+    await getBusinesses();
+
+    expect(fetchMock).toHaveBeenCalledWith(
+      '/api/search/?latitude=9.0192&longitude=38.7525&radius_km=100&limit=100',
+      expect.objectContaining({ method: 'GET' })
+    );
+  });
+
   it('fetches businesses from VITE_API_BASE_URL and normalizes backend fields', async () => {
     vi.stubEnv('VITE_API_BASE_URL', 'https://api.example.test/');
     vi.stubEnv('VITE_USE_MOCKS', 'false');
+    window.localStorage.setItem('access_token', 'test-token');
 
     const payload = [
       {
