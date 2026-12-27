@@ -184,18 +184,24 @@ export async function getBusinesses() {
     return structuredClone(mockBusinesses).map(normalizeBusiness);
   }
 
+  const publicBusinesses = () =>
+    searchBusinesses({
+      latitude: DEFAULT_CENTER.lat,
+      longitude: DEFAULT_CENTER.lng,
+      radiusKm: 100,
+    });
+
+  if (!getAuthHeaders().Authorization) {
+    return publicBusinesses();
+  }
+
   try {
     const data = await apiRequest('/api/businesses/', { method: 'GET' });
     const list = Array.isArray(data) ? data : data?.results || [];
     return list.map(normalizeBusiness);
   } catch (err) {
     if (err?.status === 401 || err?.status === 403) {
-      const publicList = await searchBusinesses({
-        latitude: DEFAULT_CENTER.lat,
-        longitude: DEFAULT_CENTER.lng,
-        radiusKm: 100,
-      });
-      return publicList;
+      return publicBusinesses();
     }
     throw err;
   }
