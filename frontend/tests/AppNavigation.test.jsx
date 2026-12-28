@@ -6,8 +6,44 @@ import App from '../src/App.jsx';
 import * as api from '../src/services/api.js';
 
 describe('Navigation', () => {
-  it('navigates between Home, Map & Listings, Submissions, Register, and Reports', async () => {
-    const user = userEvent.setup();
+  it('navigates between Home, Map & Listings, Submissions, Register, and Admin Dashboard', async () => {
+    const user = userEvent.setup({ delay: null });
+    window.localStorage.setItem('access_token', 'admin-jwt');
+
+    vi.spyOn(api, 'getCurrentUser').mockResolvedValue({
+      id: 1,
+      username: 'admin',
+      email: 'admin@directory.et',
+      role: 'admin',
+    });
+    vi.spyOn(api, 'getCategories').mockResolvedValue([{ id: 1, name: 'Cafe & Coffee' }]);
+    vi.spyOn(api, 'getSubCities').mockResolvedValue([
+      { id: 1, name: 'Bole', region_name: 'Addis Ababa' },
+    ]);
+    vi.spyOn(api, 'getPublicBusinesses').mockResolvedValue({
+      count: 1,
+      page: 1,
+      pageSize: 20,
+      next: null,
+      previous: null,
+      results: [
+        {
+          id: 'bus-001',
+          name: 'Addis Coffee Roasters',
+          category: 'Cafe & Coffee',
+          sub_city: 'Bole',
+          city: 'Addis Ababa',
+          address: 'Bole, Addis Ababa',
+          lat: 8.9974,
+          lng: 38.7869,
+          phone: '+251911000101',
+          email: 'bole@addiscoffee.example.et',
+          status: 'approved',
+          rating: null,
+          reviewCount: null,
+        },
+      ],
+    });
     vi.spyOn(api, 'getBusinesses').mockResolvedValue([
       {
         id: 'bus-001',
@@ -21,8 +57,8 @@ describe('Navigation', () => {
         phone: '+251911000101',
         email: 'bole@addiscoffee.example.et',
         status: 'approved',
-        rating: 4.9,
-        reviewCount: 142,
+        rating: null,
+        reviewCount: null,
       },
     ]);
     vi.spyOn(api, 'getListings').mockResolvedValue([]);
@@ -54,19 +90,25 @@ describe('Navigation', () => {
     ).toBeInTheDocument();
 
     await user.click(screen.getByRole('link', { name: 'Submissions' }));
-    expect(
-      screen.getByRole('heading', { name: 'Listing Submissions' })
-    ).toBeInTheDocument();
+    await waitFor(() => {
+      expect(
+        screen.getByRole('heading', { name: 'Listing Submissions' })
+      ).toBeInTheDocument();
+    });
 
     await user.click(screen.getByRole('link', { name: 'Dashboard' }));
-    expect(
-      screen.getByRole('heading', { name: 'Report Dashboard' })
-    ).toBeInTheDocument();
+    await waitFor(() => {
+      expect(
+        screen.getByRole('heading', { name: 'Report Dashboard' })
+      ).toBeInTheDocument();
+    });
 
     await user.click(screen.getAllByRole('link', { name: 'Register Business' })[0]);
-    expect(
-      screen.getByRole('heading', { name: 'Business Registration' })
-    ).toBeInTheDocument();
+    await waitFor(() => {
+      expect(
+        screen.getByRole('heading', { name: 'Business Registration' })
+      ).toBeInTheDocument();
+    });
 
     await user.click(screen.getByRole('link', { name: 'Home' }));
     expect(

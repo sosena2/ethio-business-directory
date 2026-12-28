@@ -1,0 +1,79 @@
+import { render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { MemoryRouter } from 'react-router-dom';
+import { describe, expect, it, vi } from 'vitest';
+import App from '../src/App.jsx';
+import { resetMockStore } from '../src/services/api.js';
+
+describe('Authentication and route protection', () => {
+  it('redirects unauthenticated users to /login and blocks non-admins from Dashboard', async () => {
+    vi.stubEnv('VITE_USE_MOCKS', 'true');
+    resetMockStore();
+    window.localStorage.clear();
+    const user = userEvent.setup({ delay: null });
+
+    render(
+      <MemoryRouter initialEntries={['/register']}>
+        <App />
+      </MemoryRouter>
+    );
+
+    await waitFor(() => {
+      expect(
+        screen.getByRole('heading', { name: 'Sign In to Ethiopian Directory' })
+      ).toBeInTheDocument();
+    });
+
+    await user.type(screen.getByLabelText(/username/i), 'owner1');
+    await user.type(screen.getByLabelText(/password/i), 'secret123');
+    await user.click(screen.getByRole('button', { name: 'Sign In' }));
+
+    await waitFor(() => {
+      expect(
+        screen.getByRole('heading', { name: 'Business Registration' })
+      ).toBeInTheDocument();
+    });
+
+    // Non-admin member cannot view /reports Dashboard
+    await user.click(screen.getByRole('link', { name: 'Dashboard' }));
+    await waitFor(() => {
+      expect(
+        screen.getByText('Administrator access required')
+      ).toBeInTheDocument();
+    });
+  });
+
+  it('supports account creation and email OTP verification tabs', async () => {
+    vi.stubEnv('VITE_USE_MOCKS', 'true');
+    resetMockStore();
+    window.localStorage.clear();
+    const user = userEvent.setup({ delay: null });
+
+    render(
+      <MemoryRouter initialEntries={['/login']}>
+        <App />
+      </MemoryRouter>
+    );
+
+    await user.click(screen.getByRole('tab', { name: /create account/i }));
+    await user.type(screen.getByLabelText(/username/i), 'abeba');
+    await user.type(screen.getByLabelText(/email address/i), 'abeba@example.et');
+    await user.type(screen.getByLabelText(/password/i), 'strongpass123');
+    await user.click(screen.getByRole('button', { name: /create account/i }));
+
+    await waitFor(() => {
+      expect(
+        screen.getByRole('heading', { name: 'Verify Your Email' })
+      ).toBeInTheDocument();
+    });
+
+    await user.type(screen.getByLabelText(/verification code/i), '123456');
+    await user.click(screen.getByRole('button', { name: /verify email/i }));
+
+    await waitFor(() => {
+      expect(
+        screen.getByText(/Email verified successfully/i)
+      ).toBeInTheDocument();
+    });
+  });
+});

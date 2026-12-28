@@ -1,10 +1,7 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { ArrowRight } from 'lucide-react';
-import { registerBusiness } from '../../services/api.js';
-import {
-  BUSINESS_CATEGORIES,
-  validateBusinessForm,
-} from '../../services/validation.js';
+import { getCategories, getSubCities, registerBusiness } from '../../services/api.js';
+import { validateBusinessForm } from '../../services/validation.js';
 import { Alert, Button, Card, Input } from '../shared/index.js';
 
 const INITIAL_VALUES = {
@@ -18,14 +15,66 @@ const INITIAL_VALUES = {
 };
 
 /**
- * Form for registering a new Ethiopian business into the directory.
+ * Form for registering a new Ethiopian business using backend category and sub-city IDs.
  */
-export function BusinessRegistrationForm({ onSuccess, onProceedToListing }) {
+export function BusinessRegistrationForm({
+  categories: providedCategories,
+  subCities: providedSubCities,
+  onSuccess,
+  onProceedToListing,
+}) {
+  const [categories, setCategories] = useState(providedCategories || []);
+  const [subCities, setSubCities] = useState(providedSubCities || []);
+  const [isLoadingLookups, setIsLoadingLookups] = useState(
+    providedCategories === undefined || providedSubCities === undefined
+  );
+  const [lookupError, setLookupError] = useState('');
+
   const [values, setValues] = useState(INITIAL_VALUES);
   const [errors, setErrors] = useState({});
   const [status, setStatus] = useState({ type: null, message: '' });
   const [createdBusiness, setCreatedBusiness] = useState(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
+
+  useEffect(() => {
+    if (providedCategories !== undefined && providedSubCities !== undefined) {
+      setCategories(providedCategories);
+      setSubCities(providedSubCities);
+      setIsLoadingLookups(false);
+      return;
+    }
+
+    let cancelled = false;
+    async function loadLookups() {
+      setIsLoadingLookups(true);
+      setLookupError('');
+      try {
+        const [cats, areas] = await Promise.all([
+          providedCategories !== undefined ? providedCategories : getCategories(),
+          providedSubCities !== undefined ? providedSubCities : getSubCities(),
+        ]);
+        if (!cancelled) {
+          setCategories(Array.isArray(cats) ? cats : []);
+          setSubCities(Array.isArray(areas) ? areas : []);
+        }
+      } catch (err) {
+        if (!cancelled) {
+          setLookupError(
+            err?.message || 'Unable to load categories and sub-cities.'
+          );
+        }
+      } finally {
+        if (!cancelled) {
+          setIsLoadingLookups(false);
+        }
+      }
+    }
+
+    loadLookups();
+    return () => {
+      cancelled = true;
+    };
+  }, [providedCategories, providedSubCities]);
 
   function handleChange(event) {
     const { name, value } = event.target;
@@ -50,10 +99,12 @@ export function BusinessRegistrationForm({ onSuccess, onProceedToListing }) {
     setIsSubmitting(true);
 
     try {
+      const catValue = String(values.category).trim();
+      const subCityValue = String(values.sub_city).trim();
       const payload = {
         name: values.name.trim(),
-        category: values.category.trim(),
-        sub_city: values.sub_city.trim() || 'Bole',
+        category: /^\d+$/.test(catValue) ? Number(catValue) : catValue,
+        sub_city: /^\d+$/.test(subCityValue) ? Number(subCityValue) : subCityValue,
         address: values.address.trim(),
         phone: values.phone.trim(),
         email: values.email.trim(),
@@ -84,6 +135,7 @@ export function BusinessRegistrationForm({ onSuccess, onProceedToListing }) {
       subtitle="Submit your business profile to appear in the Ethiopian Business Directory."
     >
       <form className="form-stack" onSubmit={handleSubmit} noValidate>
+        {lookupError && <Alert variant="error">{lookupError}</Alert>}
         <Alert variant={status.type}>{status.message}</Alert>
 
         <div className="form-grid">
@@ -103,13 +155,16 @@ export function BusinessRegistrationForm({ onSuccess, onProceedToListing }) {
             name="category"
             value={values.category}
             onChange={handleChange}
+            disabled={isLoadingLookups}
             required
             error={errors.category}
           >
-            <option value="">Select a category</option>
-            {BUSINESS_CATEGORIES.map((category) => (
-              <option key={category} value={category}>
-                {category}
+            <option value="">
+              {isLoadingLookups ? 'Loading categories...' : 'Select a category'}
+            </option>
+            {categories.map((category) => (
+              <option key={category.id} value={category.id}>
+                {category.name}
               </option>
             ))}
           </Input>
@@ -127,12 +182,26 @@ export function BusinessRegistrationForm({ onSuccess, onProceedToListing }) {
           />
 
           <Input
+            as="select"
             label="Area / Sub-city"
             name="sub_city"
             value={values.sub_city}
             onChange={handleChange}
-            placeholder="e.g. Bole, Arada, Kirkos"
-          />
+            disabled={isLoadingLookups}
+            required
+            error={errors.sub_city}
+          >
+            <option value="">
+              {isLoadingLookups ? 'Loading areas...' : 'Select an area / sub-city'}
+            </option>
+            {subCities.map((subCity) => (
+              <option key={subCity.id} value={subCity.id}>
+                {subCity.region_name
+                  ? `${subCity.name} (${subCity.region_name})`
+                  : subCity.name}
+              </option>
+            ))}
+          </Input>
         </div>
 
         <div className="form-grid">
@@ -173,7 +242,7 @@ export function BusinessRegistrationForm({ onSuccess, onProceedToListing }) {
         />
 
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.75rem' }}>
-          <Button type="submit" isLoading={isSubmitting}>
+          <Button type="submit" isLoading={isSubmitting} disabled={isLoadingLookups}>
             Register Business
           </Button>
           {createdBusiness && onProceedToListing && (

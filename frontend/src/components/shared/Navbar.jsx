@@ -1,6 +1,7 @@
 import { useState } from 'react';
-import { Menu, X } from 'lucide-react';
+import { LogOut, Menu, User, X } from 'lucide-react';
 import { Link, NavLink } from 'react-router-dom';
+import { useAuth } from '../../context/AuthContext.jsx';
 
 const NAV_ITEMS = [
   { to: '/', label: 'Home', end: true },
@@ -10,10 +11,12 @@ const NAV_ITEMS = [
 ];
 
 /**
- * Sticky top navigation bar matching the Ethiopian Directory prototype header.
+ * Sticky top navigation bar matching the Ethiopian Directory prototype header
+ * with authentication state actions.
  */
 export function Navbar() {
   const [menuOpen, setMenuOpen] = useState(false);
+  const auth = useAuth();
 
   return (
     <header className="navbar">
@@ -39,12 +42,43 @@ export function Navbar() {
         </nav>
 
         <div className="nav-actions">
-          <Link
-            to="/register"
-            className="btn btn-primary btn-sm nav-actions-desktop"
-          >
-            Register Business
-          </Link>
+          <div className="nav-actions-desktop" style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+            {auth?.isAuthenticated ? (
+              <>
+                <span
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '0.35rem',
+                    fontSize: '0.8125rem',
+                    color: '#374151',
+                    fontWeight: 600,
+                    padding: '0.35rem 0.65rem',
+                    borderRadius: '9999px',
+                    backgroundColor: '#f3f4f6',
+                  }}
+                >
+                  <User size={13} aria-hidden="true" />
+                  {auth.user.username}
+                </span>
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-sm"
+                  onClick={() => auth.logout()}
+                >
+                  <LogOut size={14} aria-hidden="true" />
+                  Sign Out
+                </button>
+              </>
+            ) : (
+              <Link to="/login" className="btn btn-secondary btn-sm">
+                Sign In
+              </Link>
+            )}
+            <Link to="/register" className="btn btn-primary btn-sm">
+              Register Business
+            </Link>
+          </div>
 
           <button
             type="button"
@@ -74,6 +108,26 @@ export function Navbar() {
                 {label}
               </NavLink>
             ))}
+            {auth?.isAuthenticated ? (
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm btn-full"
+                onClick={() => {
+                  auth.logout();
+                  setMenuOpen(false);
+                }}
+              >
+                Sign Out ({auth.user.username})
+              </button>
+            ) : (
+              <Link
+                to="/login"
+                className="btn btn-secondary btn-sm btn-full"
+                onClick={() => setMenuOpen(false)}
+              >
+                Sign In
+              </Link>
+            )}
             <Link
               to="/register"
               className="btn btn-primary btn-sm btn-full"

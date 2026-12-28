@@ -6,6 +6,7 @@ const DEFAULT_CENTER = { lat: 9.0192, lng: 38.7525 };
 
 let mockBusinesses = structuredClone(mockBusinessesFixture);
 let mockListings = structuredClone(mockListingsFixture);
+let mockUser = null;
 
 /**
  * Error raised for failed API requests or invalid responses.
@@ -38,14 +39,44 @@ export function isMockMode() {
 export function resetMockStore() {
   mockBusinesses = structuredClone(mockBusinessesFixture);
   mockListings = structuredClone(mockListingsFixture);
+  mockUser = null;
+}
+
+function getStorage() {
+  if (typeof window === 'undefined' || !window.localStorage) {
+    return null;
+  }
+  return window.localStorage;
+}
+
+export function getAuthTokens() {
+  const storage = getStorage();
+  if (!storage) {
+    return { access: null, refresh: null };
+  }
+  return {
+    access: storage.getItem('access_token'),
+    refresh: storage.getItem('refresh_token'),
+  };
+}
+
+export function setAuthTokens({ access, refresh }) {
+  const storage = getStorage();
+  if (!storage) return;
+  if (access) storage.setItem('access_token', access);
+  if (refresh) storage.setItem('refresh_token', refresh);
+}
+
+export function clearAuthTokens() {
+  const storage = getStorage();
+  if (!storage) return;
+  storage.removeItem('access_token');
+  storage.removeItem('refresh_token');
 }
 
 function getAuthHeaders() {
-  if (typeof window === 'undefined' || !window.localStorage) {
-    return {};
-  }
-  const token = window.localStorage.getItem('access_token');
-  return token ? { Authorization: `Bearer ${token}` } : {};
+  const { access } = getAuthTokens();
+  return access ? { Authorization: `Bearer ${access}` } : {};
 }
 
 async function parseJsonSafely(response) {
@@ -65,7 +96,16 @@ function extractErrorMessage(payload, fallback) {
     if (typeof payload.detail === 'string') {
       return payload.detail;
     }
-    return payload.message || payload.error || fallback;
+    if (typeof payload.message === 'string') {
+      return payload.message;
+    }
+    if (typeof payload.error === 'string') {
+      return payload.error;
+    }
+    const firstField = Object.values(payload)[0];
+    if (Array.isArray(firstField) && typeof firstField[0] === 'string') {
+      return firstField[0];
+    }
   }
   return fallback;
 }
@@ -84,6 +124,8 @@ export function normalizeBusiness(raw) {
 
   const lat = Number(raw.lat ?? raw.latitude ?? coords?.[1] ?? DEFAULT_CENTER.lat);
   const lng = Number(raw.lng ?? raw.longitude ?? coords?.[0] ?? DEFAULT_CENTER.lng);
+  const rawRating = raw.rating;
+  const rawReviewCount = raw.reviewCount ?? raw.review_count;
 
   return {
     ...raw,
@@ -98,16 +140,22 @@ export function normalizeBusiness(raw) {
       (typeof raw.sub_city === 'string' ? raw.sub_city : raw.sub_city?.name) ||
       raw.area ||
       '',
-    city: raw.city || 'Addis Ababa',
-    region: raw.region || raw.region_name || 'Addis Ababa',
+    city: raw.city || raw.region_name || 'Addis Ababa',
+    region: raw.region_name || raw.region || 'Addis Ababa',
     address: raw.address || '',
     phone: raw.phone || '',
     email: raw.email || '',
     status: String(raw.status || 'approved').toLowerCase(),
     lat: Number.isFinite(lat) ? lat : DEFAULT_CENTER.lat,
     lng: Number.isFinite(lng) ? lng : DEFAULT_CENTER.lng,
-    rating: Number(raw.rating ?? 4.7),
-    reviewCount: Number(raw.reviewCount ?? raw.review_count ?? 24),
+    rating:
+      rawRating !== undefined && rawRating !== null && Number.isFinite(Number(rawRating))
+        ? Number(rawRating)
+        : null,
+    reviewCount:
+      rawReviewCount !== undefined && rawReviewCount !== null
+        ? Number(rawReviewCount)
+        : null,
     description: raw.description || '',
     distanceKm:
       raw.distance_km !== undefined ? Number(raw.distance_km) : raw.distanceKm,
@@ -115,13 +163,41 @@ export function normalizeBusiness(raw) {
   };
 }
 
+async function tryRefreshAccessToken() {
+  const { refresh } = getAuthTokens();
+  if (!refresh) return null;
+
+  try {
+    const response = await fetch(`${getApiBaseUrl()}/api/auth/token/refresh/`, {
+      method: 'POST',
+      headers: {
+        Accept: 'application/json',
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ refresh }),
+    });
+    if (!response.ok) {
+      clearAuthTokens();
+      return null;
+    }
+    const data = await parseJsonSafely(response);
+    if (data?.access) {
+      setAuthTokens({ access: data.access, refresh: data.refresh || refresh });
+      return data.access;
+    }
+  } catch {
+    return null;
+  }
+  return null;
+}
+
 /**
- * Fetch wrapper configured with base URL, JSON serialization, auth token, and error normalization.
+ * Fetch wrapper configured with base URL, JSON serialization, JWT auth/refresh, and error normalization.
  */
 export async function apiRequest(path, options = {}) {
   const normalizedPath = path.startsWith('/') ? path : `/${path}`;
   const url = `${getApiBaseUrl()}${normalizedPath}`;
-  const { headers = {}, body, responseType = 'json', ...rest } = options;
+  const { headers = {}, body, responseType = 'json', skipAuthRetry = false, ...rest } = options;
 
   const requestHeaders = {
     Accept: responseType === 'blob' ? '*/*' : 'application/json',
@@ -147,6 +223,17 @@ export async function apiRequest(path, options = {}) {
       err?.message ? `Network error: ${err.message}` : 'Network request failed',
       { status: 0, details: err }
     );
+  }
+
+  if (
+    response.status === 401 &&
+    !skipAuthRetry &&
+    !normalizedPath.startsWith('/api/auth/token')
+  ) {
+    const renewed = await tryRefreshAccessToken();
+    if (renewed) {
+      return apiRequest(path, { ...options, skipAuthRetry: true });
+    }
   }
 
   if (!response.ok) {
@@ -179,20 +266,208 @@ function buildQuery(params) {
   return qs ? `?${qs}` : '';
 }
 
+/* Authentication */
+export async function loginUser({ username, password }) {
+  if (isMockMode()) {
+    const role = username.toLowerCase().includes('admin') ? 'admin' : 'member';
+    mockUser = {
+      id: role === 'admin' ? 1 : 2,
+      username,
+      email: `${username}@example.et`,
+      role,
+    };
+    setAuthTokens({ access: 'mock-access-token', refresh: 'mock-refresh-token' });
+    return mockUser;
+  }
+
+  const tokens = await apiRequest('/api/auth/token/', {
+    method: 'POST',
+    body: { username, password },
+    skipAuthRetry: true,
+  });
+  setAuthTokens({ access: tokens.access, refresh: tokens.refresh });
+  return getCurrentUser();
+}
+
+export async function registerAccount({ username, email, password }) {
+  if (isMockMode()) {
+    return { id: 99, username, email, role: 'member' };
+  }
+  return apiRequest('/api/auth/register/', {
+    method: 'POST',
+    body: { username, email, password },
+    skipAuthRetry: true,
+  });
+}
+
+export async function verifyEmailOtp({ email, code }) {
+  if (isMockMode()) {
+    return { detail: 'Email verified successfully. You can now log in.' };
+  }
+  return apiRequest('/api/auth/verify-otp/', {
+    method: 'POST',
+    body: { email, code },
+    skipAuthRetry: true,
+  });
+}
+
+export async function resendEmailOtp({ email }) {
+  if (isMockMode()) {
+    return { detail: 'If the account requires verification, a code will be sent.' };
+  }
+  return apiRequest('/api/auth/resend-otp/', {
+    method: 'POST',
+    body: { email },
+    skipAuthRetry: true,
+  });
+}
+
+export async function getCurrentUser() {
+  if (isMockMode()) {
+    const { access } = getAuthTokens();
+    if (!access) {
+      throw new ApiError('Authentication required', { status: 401 });
+    }
+    return (
+      mockUser || {
+        id: 2,
+        username: 'member',
+        email: 'member@example.et',
+        role: 'member',
+      }
+    );
+  }
+  return apiRequest('/api/auth/me/', { method: 'GET' });
+}
+
+export function logoutUser() {
+  mockUser = null;
+  clearAuthTokens();
+}
+
+/* Reference Lookups */
+export async function getCategories() {
+  if (isMockMode()) {
+    const names = Array.from(
+      new Set(mockBusinesses.map((b) => b.category).filter(Boolean))
+    ).sort();
+    return names.map((name, index) => ({ id: index + 1, name }));
+  }
+  const data = await apiRequest('/api/businesses/categories/', { method: 'GET' });
+  return Array.isArray(data) ? data : data?.results || [];
+}
+
+export async function getSubCities() {
+  if (isMockMode()) {
+    const seen = new Map();
+    mockBusinesses.forEach((b) => {
+      if (b.sub_city && !seen.has(b.sub_city)) {
+        seen.set(b.sub_city, {
+          id: seen.size + 1,
+          name: b.sub_city,
+          region: 1,
+          region_name: b.region || b.city || 'Addis Ababa',
+        });
+      }
+    });
+    return Array.from(seen.values());
+  }
+  const data = await apiRequest('/api/businesses/sub-cities/', { method: 'GET' });
+  return Array.isArray(data) ? data : data?.results || [];
+}
+
+/* Directory & Businesses */
+export async function getPublicBusinesses({
+  q = '',
+  category = '',
+  city = '',
+  subCity = '',
+  region = '',
+  page = 1,
+  pageSize = 20,
+} = {}) {
+  if (isMockMode()) {
+    const term = q.trim().toLowerCase();
+    const filtered = structuredClone(mockBusinesses)
+      .map(normalizeBusiness)
+      .filter((item) => {
+        if (category && item.category !== category) return false;
+        if (city && item.city !== city && item.sub_city !== city && item.region !== city) {
+          return false;
+        }
+        if (subCity && item.sub_city !== subCity) return false;
+        if (region && item.region !== region) return false;
+        if (term) {
+          const hay = [
+            item.name,
+            item.category,
+            item.sub_city,
+            item.city,
+            item.region,
+            item.address,
+            item.description,
+          ]
+            .filter(Boolean)
+            .join(' ')
+            .toLowerCase();
+          if (!hay.includes(term)) return false;
+        }
+        return true;
+      });
+    const start = (page - 1) * pageSize;
+    return {
+      count: filtered.length,
+      page,
+      pageSize,
+      next: start + pageSize < filtered.length ? page + 1 : null,
+      previous: page > 1 ? page - 1 : null,
+      results: filtered.slice(start, start + pageSize),
+    };
+  }
+
+  const query = buildQuery({
+    q,
+    category,
+    city,
+    sub_city: subCity,
+    region,
+    page,
+    page_size: pageSize,
+  });
+  const data = await apiRequest(`/api/businesses/public/${query}`, {
+    method: 'GET',
+  });
+  if (Array.isArray(data)) {
+    return {
+      count: data.length,
+      page: 1,
+      pageSize: data.length || pageSize,
+      next: null,
+      previous: null,
+      results: data.map(normalizeBusiness),
+    };
+  }
+  const results = Array.isArray(data?.results)
+    ? data.results.map(normalizeBusiness)
+    : [];
+  return {
+    count: Number(data?.count ?? results.length),
+    page,
+    pageSize,
+    next: data?.next ?? null,
+    previous: data?.previous ?? null,
+    results,
+  };
+}
+
 export async function getBusinesses() {
   if (isMockMode()) {
     return structuredClone(mockBusinesses).map(normalizeBusiness);
   }
 
-  const publicBusinesses = () =>
-    searchBusinesses({
-      latitude: DEFAULT_CENTER.lat,
-      longitude: DEFAULT_CENTER.lng,
-      radiusKm: 100,
-    });
-
   if (!getAuthHeaders().Authorization) {
-    return publicBusinesses();
+    const pageData = await getPublicBusinesses({ page: 1, pageSize: 100 });
+    return pageData.results;
   }
 
   try {
@@ -201,7 +476,8 @@ export async function getBusinesses() {
     return list.map(normalizeBusiness);
   } catch (err) {
     if (err?.status === 401 || err?.status === 403) {
-      return publicBusinesses();
+      const pageData = await getPublicBusinesses({ page: 1, pageSize: 100 });
+      return pageData.results;
     }
     throw err;
   }
@@ -216,23 +492,21 @@ export async function getBusinessById(id) {
     return normalizeBusiness(structuredClone(match));
   }
 
-  try {
-    const data = await apiRequest(`/api/businesses/${id}/`, { method: 'GET' });
-    return normalizeBusiness(data);
-  } catch (err) {
-    if (err?.status === 401 || err?.status === 403 || err?.status === 404) {
-      const list = await searchBusinesses({
-        latitude: DEFAULT_CENTER.lat,
-        longitude: DEFAULT_CENTER.lng,
-        radiusKm: 100,
-      });
-      const match = list.find((item) => String(item.id) === String(id));
-      if (match) {
-        return match;
+  if (getAuthHeaders().Authorization) {
+    try {
+      const data = await apiRequest(`/api/businesses/${id}/`, { method: 'GET' });
+      return normalizeBusiness(data);
+    } catch (err) {
+      if (err?.status !== 401 && err?.status !== 403 && err?.status !== 404) {
+        throw err;
       }
     }
-    throw err;
   }
+
+  const publicData = await apiRequest(`/api/businesses/public/${id}/`, {
+    method: 'GET',
+  });
+  return normalizeBusiness(publicData);
 }
 
 export async function searchBusinesses({
@@ -264,6 +538,16 @@ export async function searchBusinesses({
 
 export async function registerBusiness(businessData) {
   if (isMockMode()) {
+    const [categories, subCities] = await Promise.all([
+      getCategories(),
+      getSubCities(),
+    ]);
+    const matchedCat = categories.find(
+      (c) => String(c.id) === String(businessData.category) || c.name === businessData.category
+    );
+    const matchedSubCity = subCities.find(
+      (s) => String(s.id) === String(businessData.sub_city) || s.name === businessData.sub_city
+    );
     const created = normalizeBusiness({
       id: `bus-${String(mockBusinesses.length + 1).padStart(3, '0')}`,
       lat: DEFAULT_CENTER.lat,
@@ -271,6 +555,9 @@ export async function registerBusiness(businessData) {
       status: 'pending',
       created_at: new Date().toISOString().slice(0, 10),
       ...businessData,
+      category: matchedCat?.name || businessData.category,
+      sub_city: matchedSubCity?.name || businessData.sub_city,
+      region: matchedSubCity?.region_name || 'Addis Ababa',
     });
     mockBusinesses = [created, ...mockBusinesses];
     return structuredClone(created);
@@ -316,7 +603,9 @@ export async function submitListing(listingData) {
       id: `lst-${String(mockListings.length + 1).padStart(3, '0')}`,
       businessName: matchedBusiness?.name || 'Registered Business',
       category: matchedBusiness?.category || 'General',
-      status: String(listingData.status || matchedBusiness?.status || 'pending').toLowerCase(),
+      status: String(
+        listingData.status || matchedBusiness?.status || 'pending'
+      ).toLowerCase(),
       submittedDate: new Date().toISOString().slice(0, 10),
       ...listingData,
     };

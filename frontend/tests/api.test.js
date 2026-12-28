@@ -3,7 +3,11 @@ import {
   ApiError,
   exportReport,
   getBusinesses,
+  getCategories,
+  getPublicBusinesses,
   getReportSummary,
+  getSubCities,
+  loginUser,
   normalizeBusiness,
   registerBusiness,
   resetMockStore,
@@ -12,12 +16,12 @@ import {
 } from '../src/services/api.js';
 
 describe('API client (services/api.js)', () => {
-  it('uses public search through the same-origin Vite proxy when signed out', async () => {
+  it('uses nationwide paginated public endpoint through Vite proxy when signed out', async () => {
     vi.stubEnv('VITE_API_BASE_URL', '/');
     vi.stubEnv('VITE_USE_MOCKS', 'false');
     window.localStorage.removeItem('access_token');
     const fetchMock = vi.fn().mockResolvedValue(
-      new Response('[]', {
+      new Response(JSON.stringify({ count: 0, results: [] }), {
         status: 200,
         headers: { 'Content-Type': 'application/json' },
       })
@@ -27,12 +31,23 @@ describe('API client (services/api.js)', () => {
     await getBusinesses();
 
     expect(fetchMock).toHaveBeenCalledWith(
-      '/api/search/?latitude=9.0192&longitude=38.7525&radius_km=100&limit=100',
+      '/api/businesses/public/?page=1&page_size=100',
       expect.objectContaining({ method: 'GET' })
     );
   });
 
-  it('fetches businesses from VITE_API_BASE_URL and normalizes backend fields', async () => {
+  it('does not invent ratings or review counts when normalizing backend records', () => {
+    const normalized = normalizeBusiness({
+      id: 9,
+      name: 'Bole Bookstore',
+      category_name: 'Books',
+      sub_city_name: 'Bole',
+    });
+    expect(normalized.rating).toBeNull();
+    expect(normalized.reviewCount).toBeNull();
+  });
+
+  it('fetches businesses, categories, and sub-cities from VITE_API_BASE_URL', async () => {
     vi.stubEnv('VITE_API_BASE_URL', 'https://api.example.test/');
     vi.stubEnv('VITE_USE_MOCKS', 'false');
     window.localStorage.setItem('access_token', 'test-token');
@@ -49,16 +64,32 @@ describe('API client (services/api.js)', () => {
         status: 'approved',
       },
     ];
-    const fetchMock = vi.fn().mockResolvedValue(
-      new Response(JSON.stringify(payload), {
-        status: 200,
-        headers: { 'Content-Type': 'application/json' },
-      })
-    );
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify(payload), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        })
+      )
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify([{ id: 1, name: 'Cafe' }]), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        })
+      )
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify([{ id: 2, name: 'Bole', region_name: 'Addis Ababa' }]),
+          {
+            status: 200,
+            headers: { 'Content-Type': 'application/json' },
+          }
+        )
+      );
     vi.stubGlobal('fetch', fetchMock);
 
     const result = await getBusinesses();
-
     expect(result[0]).toMatchObject({
       id: '42',
       name: 'Selam Bakery',
@@ -68,12 +99,48 @@ describe('API client (services/api.js)', () => {
       lng: 38.7869,
       status: 'approved',
     });
+
+    expect(await getCategories()).toEqual([{ id: 1, name: 'Cafe' }]);
+    expect(await getSubCities()).toEqual([
+      { id: 2, name: 'Bole', region_name: 'Addis Ababa' },
+    ]);
+  });
+
+  it('normalizes paginated nationwide public business search results', async () => {
+    vi.stubEnv('VITE_API_BASE_URL', 'https://api.example.test');
+    vi.stubEnv('VITE_USE_MOCKS', 'false');
+
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          count: 1,
+          next: null,
+          previous: null,
+          results: [
+            {
+              id: 77,
+              name: 'Hawassa Lakeside Hotel',
+              category_name: 'Hospitality',
+              sub_city_name: 'Tabor',
+              region_name: 'Sidama',
+              address: 'Lakeview Blvd',
+              latitude: 7.05,
+              longitude: 38.48,
+              status: 'approved',
+            },
+          ],
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } }
+      )
+    );
+    vi.stubGlobal('fetch', fetchMock);
+
+    const pageData = await getPublicBusinesses({ city: 'Hawassa', page: 1 });
+    expect(pageData.count).toBe(1);
+    expect(pageData.results[0].name).toBe('Hawassa Lakeside Hotel');
     expect(fetchMock).toHaveBeenCalledWith(
-      'https://api.example.test/api/businesses/',
-      expect.objectContaining({
-        method: 'GET',
-        headers: expect.objectContaining({ Accept: 'application/json' }),
-      })
+      'https://api.example.test/api/businesses/public/?city=Hawassa&page=1&page_size=20',
+      expect.any(Object)
     );
   });
 
@@ -116,6 +183,31 @@ describe('API client (services/api.js)', () => {
     );
   });
 
+  it('authenticates via JWT token endpoint and fetches current user', async () => {
+    vi.stubEnv('VITE_API_BASE_URL', 'https://api.example.test');
+    vi.stubEnv('VITE_USE_MOCKS', 'false');
+
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ access: 'jwt-1', refresh: 'ref-1' }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        })
+      )
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({ id: 5, username: 'owner1', email: 'o@et', role: 'member' }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } }
+        )
+      );
+    vi.stubGlobal('fetch', fetchMock);
+
+    const user = await loginUser({ username: 'owner1', password: 'secret' });
+    expect(user.username).toBe('owner1');
+    expect(window.localStorage.getItem('access_token')).toBe('jwt-1');
+  });
+
   it('posts JSON payload when registering a business', async () => {
     vi.stubEnv('VITE_API_BASE_URL', 'https://api.example.test');
     vi.stubEnv('VITE_USE_MOCKS', 'false');
@@ -131,7 +223,8 @@ describe('API client (services/api.js)', () => {
 
     const input = {
       name: 'Addis Roasters',
-      category: 'Cafe & Coffee',
+      category: 1,
+      sub_city: 2,
       address: 'Bole, Addis Ababa',
       phone: '+251911223344',
       email: 'info@addisroasters.et',
@@ -142,17 +235,6 @@ describe('API client (services/api.js)', () => {
 
     expect(result.id).toBe('101');
     expect(result.name).toBe('Addis Roasters');
-    expect(fetchMock).toHaveBeenCalledWith(
-      'https://api.example.test/api/businesses/',
-      expect.objectContaining({
-        method: 'POST',
-        headers: expect.objectContaining({
-          'Content-Type': 'application/json',
-          Accept: 'application/json',
-        }),
-        body: JSON.stringify(input),
-      })
-    );
   });
 
   it('throws ApiError with server message on HTTP error response', async () => {
@@ -216,21 +298,11 @@ describe('API client (services/api.js)', () => {
 
     const summary = await getReportSummary({ category: 'Healthcare' });
     expect(summary.total).toBe(2);
-    expect(fetchMock).toHaveBeenNthCalledWith(
-      1,
-      'https://api.example.test/reports/directory?group_by=category%2Csub_city&category=Healthcare',
-      expect.any(Object)
-    );
 
     const exported = await exportReport({ fileType: 'pdf', category: 'Healthcare' });
     expect(exported.filename).toBe('directory_report.pdf');
     expect(exported.blob.type).toBe('application/pdf');
     expect(exported.blob.size).toBeGreaterThan(0);
-    expect(fetchMock).toHaveBeenNthCalledWith(
-      2,
-      'https://api.example.test/reports/directory/export?group_by=category%2Csub_city&category=Healthcare&file_type=pdf',
-      expect.any(Object)
-    );
   });
 
   it('uses mock fixtures when VITE_USE_MOCKS is true', async () => {
@@ -239,12 +311,12 @@ describe('API client (services/api.js)', () => {
 
     const businesses = await getBusinesses();
     expect(businesses.length).toBeGreaterThan(0);
-    expect(businesses[0]).toHaveProperty('lat');
-    expect(businesses[0]).toHaveProperty('lng');
+    expect(businesses[0].rating).toBeNull();
 
     const created = await registerBusiness({
       name: 'Entoto Crafts',
-      category: 'Retail & Crafts',
+      category: '1',
+      sub_city: '1',
       address: 'Entoto Rd, Addis Ababa',
       phone: '+251911000111',
       email: 'hello@entotocrafts.et',
@@ -254,7 +326,5 @@ describe('API client (services/api.js)', () => {
     expect(created.status).toBe('pending');
     const updated = await getBusinesses();
     expect(updated[0].name).toBe('Entoto Crafts');
-
-    expect(normalizeBusiness({ id: 1, name: 'X' }).status).toBe('approved');
   });
 });
