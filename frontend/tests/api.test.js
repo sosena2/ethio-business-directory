@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
   ApiError,
+  approveBusiness,
   approveUser,
   exportReport,
   getBusinesses,
@@ -9,9 +10,11 @@ import {
   getReportSummary,
   getSubCities,
   getUsers,
+  isMockMode,
   loginUser,
   normalizeBusiness,
   registerBusiness,
+  rejectBusiness,
   rejectUser,
   resetMockStore,
   searchBusinesses,
@@ -336,5 +339,93 @@ describe('API client (services/api.js)', () => {
     expect(approvedUser.status).toBe('approved');
     const rejectedUser = await rejectUser(pendingUsers[1].id);
     expect(rejectedUser.status).toBe('rejected');
+
+    const approvedBiz = await approveBusiness(created.id);
+    expect(approvedBiz.status).toBe('approved');
+    const rejectedBiz = await rejectBusiness(created.id, 'Duplicate address');
+    expect(rejectedBiz.status).toBe('rejected');
+    expect(rejectedBiz.rejection_reason).toBe('Duplicate address');
+  });
+
+  it('calls backend business approve and reject endpoints with reason payload', async () => {
+    vi.stubEnv('VITE_API_BASE_URL', 'https://api.example.test');
+    vi.stubEnv('VITE_USE_MOCKS', 'false');
+    window.localStorage.setItem('access_token', 'admin-jwt');
+
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            id: 42,
+            name: 'Zema Studio',
+            category_name: 'Technology',
+            sub_city_name: 'Bole',
+            owner_email: 'owner@zema.et',
+            status: 'approved',
+            rejection_reason: '',
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } }
+        )
+      )
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            id: 43,
+            name: 'Sheba Roasters',
+            category_name: 'Cafe & Coffee',
+            sub_city_name: 'Arada',
+            owner_email: 'owner@sheba.et',
+            status: 'rejected',
+            rejection_reason: 'Incomplete street address',
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } }
+        )
+      );
+    vi.stubGlobal('fetch', fetchMock);
+
+    const approved = await approveBusiness(42);
+    expect(approved.status).toBe('approved');
+    expect(fetchMock).toHaveBeenNthCalledWith(
+      1,
+      'https://api.example.test/api/businesses/42/approve/',
+      expect.objectContaining({
+        method: 'PATCH',
+        headers: expect.objectContaining({
+          Authorization: 'Bearer admin-jwt',
+        }),
+      })
+    );
+
+    const rejected = await rejectBusiness(43, '  Incomplete street address  ');
+    expect(rejected.status).toBe('rejected');
+    expect(rejected.rejection_reason).toBe('Incomplete street address');
+    expect(fetchMock).toHaveBeenNthCalledWith(
+      2,
+      'https://api.example.test/api/businesses/43/reject/',
+      expect.objectContaining({
+        method: 'PATCH',
+        body: JSON.stringify({ reason: 'Incomplete street address' }),
+        headers: expect.objectContaining({
+          Authorization: 'Bearer admin-jwt',
+        }),
+      })
+    );
+
+    await expect(rejectBusiness(43, '   ')).rejects.toMatchObject({
+      name: 'ApiError',
+      status: 400,
+    });
+  });
+
+  it('treats VITE_API_URL as configured API URL in isMockMode()', () => {
+    vi.stubEnv('MODE', 'production');
+    vi.stubEnv('VITE_USE_MOCKS', '');
+    vi.stubEnv('VITE_API_BASE_URL', '');
+    vi.stubEnv('VITE_API_URL', 'https://api.example.test');
+    expect(isMockMode()).toBe(false);
+
+    vi.stubEnv('VITE_API_URL', '');
+    expect(isMockMode()).toBe(true);
   });
 });

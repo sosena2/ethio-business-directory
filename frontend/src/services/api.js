@@ -62,7 +62,9 @@ export function isMockMode() {
   if (import.meta.env.VITE_USE_MOCKS === 'false') {
     return false;
   }
-  return import.meta.env.MODE !== 'test' && !import.meta.env.VITE_API_BASE_URL;
+  const configured =
+    import.meta.env.VITE_API_BASE_URL || import.meta.env.VITE_API_URL;
+  return import.meta.env.MODE !== 'test' && !configured;
 }
 
 export function resetMockStore() {
@@ -740,6 +742,59 @@ export async function submitListing(listingData) {
     status: normalized.status,
     submittedDate: String(normalized.created_at).slice(0, 10),
   };
+}
+
+export async function approveBusiness(businessId) {
+  if (isMockMode()) {
+    const target = mockBusinesses.find(
+      (item) => String(item.id) === String(businessId)
+    );
+    if (!target) {
+      throw new ApiError('Business not found.', {
+        status: 404,
+        details: { detail: 'Not found.' },
+      });
+    }
+    target.status = 'approved';
+    target.rejection_reason = '';
+    return normalizeBusiness(target);
+  }
+
+  const data = await apiRequest(`/api/businesses/${businessId}/approve/`, {
+    method: 'PATCH',
+  });
+  return normalizeBusiness(data);
+}
+
+export async function rejectBusiness(businessId, rejectionReason) {
+  const reason = String(rejectionReason ?? '').trim();
+  if (!reason) {
+    throw new ApiError('Rejection reason is required.', {
+      status: 400,
+      details: { reason: ['Rejection reason is required.'] },
+    });
+  }
+
+  if (isMockMode()) {
+    const target = mockBusinesses.find(
+      (item) => String(item.id) === String(businessId)
+    );
+    if (!target) {
+      throw new ApiError('Business not found.', {
+        status: 404,
+        details: { detail: 'Not found.' },
+      });
+    }
+    target.status = 'rejected';
+    target.rejection_reason = reason;
+    return normalizeBusiness(target);
+  }
+
+  const data = await apiRequest(`/api/businesses/${businessId}/reject/`, {
+    method: 'PATCH',
+    body: JSON.stringify({ reason }),
+  });
+  return normalizeBusiness(data);
 }
 
 function buildMockReport({
