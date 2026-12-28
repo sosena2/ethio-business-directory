@@ -100,6 +100,26 @@ services:
         condition: service_healthy
       geocoding-service:
         condition: service_healthy
+  outbox-worker:
+    build: ./services/core-api
+    command: ["sh", "-c", "while true; do python manage.py flush_outbox; sleep 15; done"]
+    volumes:
+      - ./services/core-api:/app
+    environment:
+      DJANGO_SETTINGS_MODULE: ${DJANGO_SETTINGS_MODULE:-config.settings.dev}
+      DJANGO_SECRET_KEY: ${DJANGO_SECRET_KEY:-local-development-only-change-me}
+      POSTGRES_HOST: postgres
+      POSTGRES_PORT: 5432
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
+      POSTGRES_DB: ${POSTGRES_DB:-p3_directory}
+      RABBITMQ_URL: ${RABBITMQ_URL:-amqp://guest:guest@rabbitmq:5672/}
+    depends_on:
+      core-api:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    restart: unless-stopped
 
   report-service:
     build: ./services/report-service

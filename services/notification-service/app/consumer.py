@@ -3,7 +3,7 @@ import logging
 import os
 import signal
 import sys
-
+import time
 import pika
 
 from .email_sender import send_email
@@ -77,16 +77,22 @@ def main() -> None:
     configure_logging()
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
 
-    connection = connect()
-    channel = connection.channel()
-    declare_topology(channel)
-    channel.basic_consume(queue=QUEUE, on_message_callback=handle_message)
-    log.info("waiting for listing events on %s", QUEUE)
-    try:
-        channel.start_consuming()
-    finally:
-        if connection.is_open:
-            connection.close()
+    while True:
+        connection = None
+        try:
+            connection = connect()
+            channel = connection.channel()
+            declare_topology(channel)
+            channel.basic_consume(queue=QUEUE, on_message_callback=handle_message)
+            log.info("waiting for listing events on %s", QUEUE)
+            channel.start_consuming()
+            return
+        except pika.exceptions.AMQPConnectionError:
+            log.warning("lost connection to RabbitMQ, retrying in %ss", RETRY_DELAY_SECONDS)
+            time.sleep(RETRY_DELAY_SECONDS)
+        finally:
+            if connection is not None and connection.is_open:
+                connection.close()
 
 
 if __name__ == "__main__":
