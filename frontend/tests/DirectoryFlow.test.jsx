@@ -5,10 +5,11 @@ import { describe, expect, it, vi } from 'vitest';
 import App from '../src/App.jsx';
 import { resetMockStore } from '../src/services/api.js';
 
-describe('Happy path: register -> submit listing -> see it in the list', () => {
+describe('Happy path: sign in -> register -> submit listing -> see it in the list', () => {
   it('registers a business, submits a listing for it, and displays it in the listings view', async () => {
     vi.stubEnv('VITE_USE_MOCKS', 'true');
     resetMockStore();
+    window.localStorage.setItem('access_token', 'mock-access-token');
     const user = userEvent.setup({ delay: null });
 
     render(
@@ -17,11 +18,26 @@ describe('Happy path: register -> submit listing -> see it in the list', () => {
       </MemoryRouter>
     );
 
-    // Step 1: Register a new business
+    await waitFor(() => {
+      expect(
+        screen.getByRole('heading', { name: 'Business Registration' })
+      ).toBeInTheDocument();
+    });
+
+    await waitFor(() => {
+      expect(screen.getByRole('option', { name: 'Food & Grocery' })).toBeInTheDocument();
+    });
+
     await user.type(screen.getByLabelText(/business name/i), 'Lalibela Honey Co');
-    await user.selectOptions(screen.getByLabelText(/category/i), 'Food & Grocery');
+    await user.selectOptions(
+      screen.getByLabelText(/category/i),
+      screen.getByRole('option', { name: 'Food & Grocery' }).value
+    );
     await user.type(screen.getByLabelText(/^address/i), 'Bole Atlas, Addis Ababa');
-    await user.type(screen.getByLabelText(/area \/ sub-city/i), 'Bole');
+    await user.selectOptions(
+      screen.getByLabelText(/area \/ sub-city/i),
+      screen.getByRole('option', { name: /Bole \(/i }).value
+    );
     await user.type(screen.getByLabelText(/phone number/i), '+251911889900');
     await user.type(screen.getByLabelText(/email address/i), 'hello@lalibelahoney.et');
     await user.type(
@@ -36,7 +52,6 @@ describe('Happy path: register -> submit listing -> see it in the list', () => {
       ).toBeInTheDocument();
     });
 
-    // Proceed to Listing Submission with the newly registered business pre-selected
     await user.click(
       screen.getByRole('button', { name: /submit listing for lalibela honey co/i })
     );
@@ -64,7 +79,6 @@ describe('Happy path: register -> submit listing -> see it in the list', () => {
       ).toBeInTheDocument();
     });
 
-    // Navigate to Map & Listings and confirm the registered business appears in the list
     await user.click(screen.getByRole('link', { name: 'Map & Listings' }));
     await waitFor(() => {
       expect(screen.getByText('Lalibela Honey Co')).toBeInTheDocument();

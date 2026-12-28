@@ -138,7 +138,7 @@ export function BusinessDetail() {
               <span className="field-hint" style={{ fontWeight: 600 }}>
                 {business.category}
               </span>
-              {typeof business.rating === 'number' && (
+              {typeof business.rating === 'number' && Number.isFinite(business.rating) && (
                 <span
                   className="tabular-nums"
                   style={{
@@ -150,7 +150,10 @@ export function BusinessDetail() {
                   }}
                 >
                   <Star size={14} fill="#fcdd09" color="#d4a000" aria-hidden="true" />
-                  {business.rating.toFixed(1)} ({business.reviewCount} reviews)
+                  {business.rating.toFixed(1)}
+                  {typeof business.reviewCount === 'number'
+                    ? ` (${business.reviewCount} reviews)`
+                    : ''}
                 </span>
               )}
             </div>

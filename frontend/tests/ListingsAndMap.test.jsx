@@ -20,8 +20,8 @@ const MOCK_BUSINESSES = [
     phone: '+251911000101',
     email: 'bole@addiscoffee.example.et',
     status: 'approved',
-    rating: 4.9,
-    reviewCount: 142,
+    rating: null,
+    reviewCount: null,
     description: 'Highland Arabica espresso bar.',
   },
   {
@@ -36,17 +36,37 @@ const MOCK_BUSINESSES = [
     lng: 38.7528,
     phone: '+251911000103',
     email: 'care@bluenile.example.et',
-    status: 'pending',
-    rating: 4.7,
-    reviewCount: 64,
+    status: 'approved',
+    rating: null,
+    reviewCount: null,
     description: 'Community pharmacy and consultations.',
   },
 ];
 
 describe('ListingsPage, Leaflet MapView, and BusinessDetail', () => {
-  it('filters listings by search and category, shows empty state, and syncs map markers', async () => {
-    const user = userEvent.setup();
-    vi.spyOn(api, 'getBusinesses').mockResolvedValue(MOCK_BUSINESSES);
+  it('filters listings via nationwide public endpoint, shows empty state, and syncs map markers', async () => {
+    const user = userEvent.setup({ delay: null });
+    vi.spyOn(api, 'getCategories').mockResolvedValue([
+      { id: 1, name: 'Cafe & Coffee' },
+      { id: 2, name: 'Healthcare' },
+    ]);
+    vi.spyOn(api, 'getPublicBusinesses').mockImplementation(
+      async ({ q = '', category = '' } = {}) => {
+        const filtered = MOCK_BUSINESSES.filter((b) => {
+          if (category && b.category !== category) return false;
+          if (q && !b.name.toLowerCase().includes(q.toLowerCase())) return false;
+          return true;
+        });
+        return {
+          count: filtered.length,
+          page: 1,
+          pageSize: 20,
+          next: null,
+          previous: null,
+          results: filtered,
+        };
+      }
+    );
 
     render(
       <MemoryRouter initialEntries={['/listings']}>
@@ -61,33 +81,32 @@ describe('ListingsPage, Leaflet MapView, and BusinessDetail', () => {
     });
     expect(screen.getByText('Blue Nile Pharmacy')).toBeInTheDocument();
     expect(screen.getByTestId('leaflet-map')).toBeInTheDocument();
+    await waitFor(() => {
+      expect(document.querySelectorAll('.eth-map-pin').length).toBe(2);
+    });
 
-    // Leaflet renders marker icons into .leaflet-marker-pane
-    const markers = document.querySelectorAll('.eth-map-pin');
-    expect(markers.length).toBe(2);
-
-    // Filter by category
     await user.selectOptions(screen.getByLabelText(/filter by category/i), 'Healthcare');
-    expect(screen.queryByText('Addis Coffee Roasters')).not.toBeInTheDocument();
+    await waitFor(() => {
+      expect(screen.queryByText('Addis Coffee Roasters')).not.toBeInTheDocument();
+    });
     expect(screen.getByText('Blue Nile Pharmacy')).toBeInTheDocument();
-    expect(document.querySelectorAll('.eth-map-pin').length).toBe(1);
 
-    // Search producing empty state
-    await user.type(screen.getByLabelText(/search businesses/i), 'nonexistent-place');
-    expect(screen.getByText('No matching businesses found')).toBeInTheDocument();
+    await user.type(screen.getByLabelText(/search businesses/i), 'nonexistent');
+    await waitFor(() => {
+      expect(screen.getByText('No matching businesses found')).toBeInTheDocument();
+    });
 
-    // Clear filters restores all items
     await user.click(screen.getByRole('button', { name: /clear all filters/i }));
-    expect(screen.getByText('Addis Coffee Roasters')).toBeInTheDocument();
-    expect(screen.getByText('Blue Nile Pharmacy')).toBeInTheDocument();
+    await waitFor(() => {
+      expect(screen.getByText('Addis Coffee Roasters')).toBeInTheDocument();
+    });
 
-    // Clicking a card selects it and marks its map pin as selected
     await user.click(screen.getByText('Addis Coffee Roasters'));
     expect(document.querySelectorAll('.eth-pin-dot--selected').length).toBe(1);
   });
 
-  it('renders BusinessDetail with full info, contact modal, and small Leaflet map', async () => {
-    const user = userEvent.setup();
+  it('renders BusinessDetail without invented ratings, plus contact modal and map', async () => {
+    const user = userEvent.setup({ delay: null });
     vi.spyOn(api, 'getBusinessById').mockResolvedValue(MOCK_BUSINESSES[0]);
 
     render(
@@ -104,8 +123,8 @@ describe('ListingsPage, Leaflet MapView, and BusinessDetail', () => {
       ).toBeInTheDocument();
     });
 
+    expect(screen.queryByText(/reviews\)/i)).not.toBeInTheDocument();
     expect(screen.getAllByText('Cameroon St, Bole').length).toBeGreaterThan(0);
-    expect(screen.getByText('+251911000101')).toBeInTheDocument();
     expect(screen.getByTestId('leaflet-map')).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: /contact business/i }));

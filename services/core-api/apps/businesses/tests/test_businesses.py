@@ -1,15 +1,26 @@
 ﻿import json
 from unittest.mock import Mock, patch
 
+import os
+import subprocess
+import sys
 import requests
 from django.contrib.auth import get_user_model
+from django.contrib.gis.geos import Point
+from django.core.exceptions import ImproperlyConfigured
 from django.test import SimpleTestCase
 from django.urls import reverse
+from django.utils import timezone
 from rest_framework.test import APITestCase
 
 from apps.businesses.clients import geocode as geocode_client
-from apps.businesses.events import publish_listing_event
-from apps.businesses.models import Business, Category, Region, SubCity
+from apps.businesses.events import (
+    dispatch_pending_outbox_events,
+    enqueue_listing_event,
+    publish_listing_event,
+)
+from apps.businesses.management.commands.seed_businesses import seed_businesses_from_csv
+from apps.businesses.models import Business, Category, OutboxEvent, Region, SubCity
 
 PUBLISH = "apps.businesses.events.publish_listing_event"
 GEOCODE = "apps.businesses.views.geocode"
@@ -302,3 +313,105 @@ class ListingEventAndRegistrationTests(APITestCase):
         self.assertEqual(sub_cities.status_code, 200)
         self.assertEqual(categories.json()[0]["name"], "Cafe")
         self.assertEqual(sub_cities.json()[0]["region_name"], "Addis Ababa")
+
+    def test_public_directory_is_nationwide_and_paginated(self):
+        amhara = Region.objects.create(name="Amhara")
+        bahir_dar = SubCity.objects.create(name="Bahir Dar Center", region=amhara)
+        far_approved = Business.objects.create(
+            name="Lake Tana Roasters",
+            category=self.category,
+            sub_city=bahir_dar,
+            owner=self.owner,
+            address="Giorgis St, Bahir Dar",
+            location=Point(37.3908, 11.5936, srid=4326),
+            status="approved",
+        )
+        Business.objects.create(
+            name="Hidden Pending Shop",
+            category=self.category,
+            sub_city=self.sub_city,
+            owner=self.owner,
+            address="Bole Rd",
+            status="pending",
+        )
+
+        self.client.force_authenticate(None)
+        res = self.client.get(
+            reverse("business-public-list"),
+            {"page": 1, "page_size": 1, "region": "Amhara"},
+        )
+        self.assertEqual(res.status_code, 200)
+        body = res.json()
+        self.assertEqual(body["count"], 1)
+        self.assertEqual(body["results"][0]["id"], far_approved.id)
+        self.assertNotIn("owner_email", body["results"][0])
+
+        detail = self.client.get(
+            reverse("business-public-detail", args=[far_approved.id])
+        )
+        self.assertEqual(detail.status_code, 200)
+        self.assertEqual(detail.json()["name"], "Lake Tana Roasters")
+
+
+class OutboxAndSeedTests(APITestCase):
+    def test_outbox_deduplicates_and_retries_when_broker_recovers(self):
+        first, created1 = enqueue_listing_event(
+            "listing_submitted",
+            "owner@example.test",
+            55,
+            "Ethio Cafe",
+            dedup_key="listing_submitted:55:t1",
+        )
+        second, created2 = enqueue_listing_event(
+            "listing_submitted",
+            "owner@example.test",
+            55,
+            "Ethio Cafe",
+            dedup_key="listing_submitted:55:t1",
+        )
+        self.assertTrue(created1)
+        self.assertFalse(created2)
+        self.assertEqual(first.id, second.id)
+
+        with patch("apps.businesses.events.pika") as pika:
+            pika.BlockingConnection.side_effect = OSError("broker down")
+            res1 = dispatch_pending_outbox_events()
+        self.assertEqual((res1["sent"], res1["deferred"]), (0, 1))
+        first.refresh_from_db()
+        self.assertEqual(first.status, "pending")
+        self.assertEqual(first.attempts, 1)
+
+        first.next_retry_at = timezone.now()
+        first.save(update_fields=["next_retry_at"])
+        with patch("apps.businesses.events.pika"):
+            res2 = dispatch_pending_outbox_events()
+        self.assertEqual((res2["sent"], res2["deferred"]), (1, 0))
+        first.refresh_from_db()
+        self.assertEqual(first.status, "sent")
+        self.assertIsNotNone(first.sent_at)
+
+    def test_seed_businesses_from_csv_is_idempotent(self):
+        first = seed_businesses_from_csv()
+        second = seed_businesses_from_csv()
+        self.assertEqual(first["created"], first["total"])
+        self.assertEqual(second["created"], 0)
+        self.assertEqual(second["updated"], second["total"])
+        self.assertEqual(Business.objects.count(), first["total"])
+
+
+class ProductionSettingsTests(SimpleTestCase):
+    def test_prod_settings_reject_missing_secret_or_hosts(self):
+        env = {
+            **os.environ,
+            "DJANGO_SETTINGS_MODULE": "config.settings.prod",
+            "DJANGO_SECRET_KEY": "local-development-only-change-me",
+            "DJANGO_ALLOWED_HOSTS": "example.com",
+        }
+        proc = subprocess.run(
+            [sys.executable, "-c", "import django; django.setup()"],
+            env=env,
+            capture_output=True,
+            text=True,
+        )
+        self.assertNotEqual(proc.returncode, 0)
+        self.assertIn("DJANGO_SECRET_KEY", proc.stderr)

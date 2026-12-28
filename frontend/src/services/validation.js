@@ -1,13 +1,3 @@
-export const BUSINESS_CATEGORIES = [
-  'Cafe & Coffee',
-  'Technology',
-  'Retail & Crafts',
-  'Food & Grocery',
-  'Healthcare',
-  'Hospitality',
-  'Professional Services',
-];
-
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const PHONE_PATTERN = /^(?:\+251[1-9]\d{8}|0[1-9]\d{8}|\+[1-9]\d{7,14})$/;
 
@@ -29,8 +19,11 @@ export function validateBusinessForm(values) {
   if (!values.name?.trim()) {
     errors.name = 'Business name is required.';
   }
-  if (!values.category?.trim()) {
+  if (!String(values.category ?? '').trim()) {
     errors.category = 'Please select a category.';
+  }
+  if (!String(values.sub_city ?? '').trim()) {
+    errors.sub_city = 'Please select an area / sub-city.';
   }
   if (!values.address?.trim()) {
     errors.address = 'Address is required.';
@@ -63,7 +56,7 @@ export function validateBusinessForm(values) {
 export function validateListingForm(values) {
   const errors = {};
 
-  if (!values.businessId?.trim()) {
+  if (!String(values.businessId ?? '').trim()) {
     errors.businessId = 'Please select a registered business.';
   }
   if (!values.title?.trim()) {

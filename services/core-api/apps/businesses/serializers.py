@@ -142,6 +142,51 @@ class BusinessSerializer(serializers.ModelSerializer):
         return data
 
 
+class PublicBusinessSerializer(serializers.ModelSerializer):
+    category_name = serializers.CharField(source="category.name", read_only=True)
+    sub_city_name = serializers.CharField(source="sub_city.name", read_only=True)
+    region_name = serializers.CharField(source="sub_city.region.name", read_only=True)
+    latitude = serializers.SerializerMethodField()
+    longitude = serializers.SerializerMethodField()
+    location = serializers.SerializerMethodField()
+
+    class Meta:
+        model = Business
+        fields = [
+            "id",
+            "name",
+            "description",
+            "category",
+            "category_name",
+            "sub_city",
+            "sub_city_name",
+            "region_name",
+            "address",
+            "phone",
+            "email",
+            "location",
+            "latitude",
+            "longitude",
+            "status",
+            "created_at",
+            "updated_at",
+        ]
+
+    def get_latitude(self, instance):
+        return instance.location.y if instance.location is not None else None
+
+    def get_longitude(self, instance):
+        return instance.location.x if instance.location is not None else None
+
+    def get_location(self, instance):
+        if instance.location is None:
+            return None
+        return {
+            "type": "Point",
+            "coordinates": [instance.location.x, instance.location.y],
+        }
+
+
 class BusinessRejectionSerializer(serializers.Serializer):
     reason = serializers.CharField(
         max_length=500,

@@ -12,8 +12,6 @@
     "phone": "+251911000101",
     "email": "bole@addiscoffee.example.et",
     "status": "approved",
-    "rating": 4.9,
-    "reviewCount": 142,
     "description": "Specialty Ethiopian highland Arabica roastery and espresso bar offering single-origin Yirgacheffe and Sidama beans.",
     "created_at": "2026-10-12"
   },
@@ -30,8 +28,6 @@
     "phone": "+251911000102",
     "email": "hello@abyssiniatech.example.et",
     "status": "approved",
-    "rating": 4.8,
-    "reviewCount": 89,
     "description": "Software engineering studio, coworking hub, and digital skills training center in central Piassa.",
     "created_at": "2026-10-18"
   },
@@ -48,8 +44,6 @@
     "phone": "+251911000103",
     "email": "care@bluenilepharmacy.example.et",
     "status": "approved",
-    "rating": 4.7,
-    "reviewCount": 64,
     "description": "Licensed community pharmacy providing prescription fulfillment, clinical consultations, and medical supplies.",
     "created_at": "2026-11-02"
   },
@@ -66,8 +60,6 @@
     "phone": "+251911000104",
     "email": "sales@zematextiles.example.et",
     "status": "pending",
-    "rating": 4.6,
-    "reviewCount": 31,
     "description": "Artisanal Ethiopian cotton scarves, netela, and contemporary handwoven apparel crafted by local weavers.",
     "created_at": "2026-11-15"
   },
@@ -84,8 +76,6 @@
     "phone": "+251911000105",
     "email": "orders@greenbasket.example.et",
     "status": "approved",
-    "rating": 4.5,
-    "reviewCount": 78,
     "description": "Neighborhood grocery and organic produce market supplying highland grains, teff, and fresh seasonal greens.",
     "created_at": "2026-11-20"
   },
@@ -102,8 +92,6 @@
     "phone": "+251911000106",
     "email": "spices@laketana.example.et",
     "status": "approved",
-    "rating": 4.9,
-    "reviewCount": 115,
     "description": "Direct-sourced berbere, mitmita, korarima, and wildflower honey from smallholders around Lake Tana.",
     "created_at": "2026-11-25"
   },
@@ -120,8 +108,6 @@
     "phone": "+251911000107",
     "email": "stay@riftvalleylodge.example.et",
     "status": "pending",
-    "rating": 4.4,
-    "reviewCount": 52,
     "description": "Lakeside boutique hotel and conference venue overlooking Lake Hawassa with traditional dining.",
     "created_at": "2026-12-03"
   },
@@ -138,8 +124,6 @@
     "phone": "+251911000108",
     "email": "desk@bluestarlaundry.example.et",
     "status": "rejected",
-    "rating": 3.9,
-    "reviewCount": 18,
     "description": "Express garment care, dry cleaning, and commercial hospitality linen service.",
     "created_at": "2026-12-08"
   },
@@ -156,8 +140,6 @@
     "phone": "+251911000109",
     "email": "appointments@sunrisedental.example.et",
     "status": "approved",
-    "rating": 4.8,
-    "reviewCount": 94,
     "description": "Modern dental clinic offering preventive care, orthodontics, and pediatric dentistry.",
     "created_at": "2026-12-10"
   },
@@ -174,8 +156,6 @@
     "phone": "+251911000110",
     "email": "info@adamasolar.example.et",
     "status": "approved",
-    "rating": 4.7,
-    "reviewCount": 43,
     "description": "Commercial solar PV installation, battery backup systems, and agricultural water pumping.",
     "created_at": "2026-12-14"
   }

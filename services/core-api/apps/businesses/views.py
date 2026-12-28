@@ -1,6 +1,8 @@
 ﻿from django.contrib.gis.geos import Point
+from django.db.models import Q
 from rest_framework import generics, permissions
 from rest_framework.exceptions import PermissionDenied
+from rest_framework.pagination import PageNumberPagination
 
 from .clients import geocode
 from .events import notify_listing
@@ -9,9 +11,73 @@ from .serializers import (
     BusinessRejectionSerializer,
     BusinessSerializer,
     CategorySerializer,
+    PublicBusinessSerializer,
     SubCitySerializer,
 )
 from .services import build_geocoding_query
+
+
+class PublicBusinessPagination(PageNumberPagination):
+    page_size = 20
+    page_size_query_param = "page_size"
+    max_page_size = 100
+
+
+class PublicBusinessListView(generics.ListAPIView):
+    authentication_classes = []
+    permission_classes = [permissions.AllowAny]
+    serializer_class = PublicBusinessSerializer
+    pagination_class = PublicBusinessPagination
+
+    def get_queryset(self):
+        qs = (
+            Business.objects.filter(status="approved")
+            .select_related("category", "sub_city", "sub_city__region")
+            .order_by("name", "id")
+        )
+        params = self.request.query_params
+        query = (params.get("q") or "").strip()
+        if query:
+            qs = qs.filter(
+                Q(name__icontains=query)
+                | Q(description__icontains=query)
+                | Q(address__icontains=query)
+                | Q(category__name__icontains=query)
+                | Q(sub_city__name__icontains=query)
+                | Q(sub_city__region__name__icontains=query)
+            )
+
+        category = (params.get("category") or "").strip()
+        if category:
+            if category.isdigit():
+                qs = qs.filter(category_id=int(category))
+            else:
+                qs = qs.filter(category__name__iexact=category)
+
+        sub_city = (params.get("sub_city") or params.get("city") or "").strip()
+        if sub_city:
+            if sub_city.isdigit():
+                qs = qs.filter(sub_city_id=int(sub_city))
+            else:
+                qs = qs.filter(
+                    Q(sub_city__name__iexact=sub_city)
+                    | Q(sub_city__region__name__iexact=sub_city)
+                )
+
+        region = (params.get("region") or "").strip()
+        if region:
+            qs = qs.filter(sub_city__region__name__iexact=region)
+
+        return qs
+
+
+class PublicBusinessDetailView(generics.RetrieveAPIView):
+    authentication_classes = []
+    permission_classes = [permissions.AllowAny]
+    serializer_class = PublicBusinessSerializer
+    queryset = Business.objects.filter(status="approved").select_related(
+        "category", "sub_city", "sub_city__region"
+    )
 
 
 class CategoryListView(generics.ListAPIView):

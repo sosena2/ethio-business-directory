@@ -1,3 +1,5 @@
+# Local development stack only. For production, use config.settings.prod with
+# explicit secrets, allowed hosts, WSGI/ASGI servers, and TLS termination.
 services:
   postgres:
     image: postgis/postgis:16-3.4
@@ -21,41 +23,64 @@ services:
     ports:
       - "5672:5672"
       - "15672:15672"
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
 
   mailhog:
     image: mailhog/mailhog:v1.0.1
     ports:
       - "1025:1025"
       - "8025:8025"
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8025/"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
 
   notification-service:
     build: ./services/notification-service
     environment:
-      RABBITMQ_URL: amqp://guest:guest@rabbitmq:5672/
+      RABBITMQ_URL: ${RABBITMQ_URL:-amqp://guest:guest@rabbitmq:5672/}
       SMTP_HOST: ${SMTP_HOST:-mailhog}
       SMTP_PORT: ${SMTP_PORT:-1025}
       SMTP_USER: ${SMTP_USER:-}
       SMTP_PASSWORD: ${SMTP_PASSWORD:-}
       MAIL_FROM: ${MAIL_FROM:-no-reply@directory.local}
     depends_on:
-      - rabbitmq
-      - mailhog
+      rabbitmq:
+        condition: service_healthy
+      mailhog:
+        condition: service_healthy
+    restart: unless-stopped
+
+  geocoding-service:
+    build: ./services/geocoding-service
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
     restart: unless-stopped
 
   core-api:
     build: ./services/core-api
     volumes:
       - ./services/core-api:/app
+      - ./data:/app/data:ro
     environment:
-      DJANGO_SETTINGS_MODULE: config.settings.dev
+      DJANGO_SETTINGS_MODULE: ${DJANGO_SETTINGS_MODULE:-config.settings.dev}
       DJANGO_SECRET_KEY: ${DJANGO_SECRET_KEY:-local-development-only-change-me}
+      DJANGO_ALLOWED_HOSTS: ${DJANGO_ALLOWED_HOSTS:-localhost,127.0.0.1,core-api,api-gateway}
       POSTGRES_HOST: postgres
       POSTGRES_PORT: 5432
       POSTGRES_USER: ${POSTGRES_USER:-postgres}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
       POSTGRES_DB: ${POSTGRES_DB:-p3_directory}
-      RABBITMQ_URL: amqp://guest:guest@rabbitmq:5672/
-      GEOCODING_SERVICE_URL: http://geocoding-service:8000
+      RABBITMQ_URL: ${RABBITMQ_URL:-amqp://guest:guest@rabbitmq:5672/}
+      GEOCODING_SERVICE_URL: ${GEOCODING_SERVICE_URL:-http://geocoding-service:8000}
       EMAIL_HOST: ${EMAIL_HOST:-mailhog}
       EMAIL_PORT: ${EMAIL_PORT:-1025}
       EMAIL_USE_TLS: ${EMAIL_USE_TLS:-False}
@@ -63,41 +88,58 @@ services:
       EMAIL_HOST_PASSWORD: ${EMAIL_HOST_PASSWORD:-}
       DEFAULT_FROM_EMAIL: ${DEFAULT_FROM_EMAIL:-P3 Directory <noreply@example.com>}
     command: ["sh", "-c", "attempt=0; until python manage.py migrate --noinput; do attempt=$$((attempt + 1)); if [ $$attempt -ge 10 ]; then exit 1; fi; echo \"Database not ready; retrying migration ($$attempt/10)\"; sleep 3; done; exec python manage.py runserver 0.0.0.0:8000"]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health/', timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
     depends_on:
       postgres:
         condition: service_healthy
       rabbitmq:
-        condition: service_started
-
-  geocoding-service:
-    build: ./services/geocoding-service
-    restart: unless-stopped
+        condition: service_healthy
+      geocoding-service:
+        condition: service_healthy
 
   report-service:
     build: ./services/report-service
     environment:
-      CORE_API_URL: http://core-api:8000
+      CORE_API_URL: ${CORE_API_URL:-http://core-api:8000}
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
     depends_on:
-      - core-api
+      core-api:
+        condition: service_healthy
 
   api-gateway:
     build: ./services/api-gateway
     ports:
       - "8080:80"
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1/health || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
     depends_on:
-      - core-api
-      - report-service
+      core-api:
+        condition: service_healthy
+      report-service:
+        condition: service_healthy
 
   frontend:
     build: ./frontend
     environment:
-      VITE_API_BASE_URL: /
-      VITE_API_PROXY_TARGET: http://api-gateway
-      VITE_USE_MOCKS: "false"
+      VITE_API_BASE_URL: ${VITE_API_BASE_URL:-/}
+      VITE_API_PROXY_TARGET: ${VITE_API_PROXY_TARGET:-http://api-gateway}
+      VITE_USE_MOCKS: ${VITE_USE_MOCKS:-false}
     ports:
       - "5173:5173"
     depends_on:
-      - api-gateway
+      api-gateway:
+        condition: service_healthy
 
 volumes:
   postgres_data:

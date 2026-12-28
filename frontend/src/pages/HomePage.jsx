@@ -11,7 +11,7 @@ import {
   LoadingState,
   StatusBadge,
 } from '../components/shared/index.js';
-import { getBusinesses } from '../services/api.js';
+import { getBusinesses, getCategories } from '../services/api.js';
 
 const ETHIOPIAN_CITIES = [
   'Addis Ababa',
@@ -51,27 +51,31 @@ export function getBusinessImage(business) {
 }
 
 /**
- * Landing page matching the Ethiopian Business Directory Figma layout:
- * split hero with search card + Addis Ababa skyline card, 4 stat cards,
- * category cards, featured verified cards, and CTA banner.
+ * Landing page featuring split hero search, nationwide summary stats, category browse,
+ * and verified featured businesses.
  */
 export function HomePage() {
   const navigate = useNavigate();
   const [query, setQuery] = useState('');
   const [category, setCategory] = useState('');
-  const [city, setCity] = useState('Addis Ababa');
+  const [city, setCity] = useState('');
   const [radius, setRadius] = useState('0');
 
   const [businesses, setBusinesses] = useState([]);
+  const [backendCategories, setBackendCategories] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState('');
 
-  async function loadBusinesses() {
+  async function loadHomeData() {
     setIsLoading(true);
     setError('');
     try {
-      const data = await getBusinesses();
-      setBusinesses(Array.isArray(data) ? data : []);
+      const [businessData, categoryData] = await Promise.all([
+        getBusinesses(),
+        getCategories().catch(() => []),
+      ]);
+      setBusinesses(Array.isArray(businessData) ? businessData : []);
+      setBackendCategories(Array.isArray(categoryData) ? categoryData : []);
     } catch (err) {
       setError(err?.message || 'Failed to load directory businesses.');
     } finally {
@@ -80,11 +84,14 @@ export function HomePage() {
   }
 
   useEffect(() => {
-    loadBusinesses();
+    loadHomeData();
   }, []);
 
   const categoryCounts = useMemo(() => {
     const counts = new Map();
+    for (const cat of backendCategories) {
+      if (cat?.name) counts.set(cat.name, 0);
+    }
     for (const item of businesses) {
       const cat = item.category || 'General';
       counts.set(cat, (counts.get(cat) || 0) + 1);
@@ -92,7 +99,7 @@ export function HomePage() {
     return Array.from(counts.entries())
       .map(([name, count]) => ({ name, count }))
       .sort((a, b) => b.count - a.count);
-  }, [businesses]);
+  }, [businesses, backendCategories]);
 
   const approvedCount = useMemo(
     () => businesses.filter((b) => b.status === 'approved').length,
@@ -251,7 +258,7 @@ export function HomePage() {
         <ErrorState
           title="Unable to load directory highlights"
           description={error}
-          onRetry={loadBusinesses}
+          onRetry={loadHomeData}
         />
       )}
 
@@ -320,7 +327,7 @@ export function HomePage() {
               <div>
                 <h2 style={{ margin: 0 }}>Featured verified businesses</h2>
                 <p>
-                  Highly rated establishments across Addis Ababa ready for direct
+                  Approved establishments across Ethiopia ready for direct
                   contact.
                 </p>
               </div>
@@ -377,25 +384,27 @@ export function HomePage() {
                       }}
                     >
                       <StatusBadge status={business.status} />
-                      <span
-                        className="tabular-nums"
-                        style={{
-                          display: 'inline-flex',
-                          alignItems: 'center',
-                          gap: '0.25rem',
-                          fontSize: '0.75rem',
-                          fontWeight: 600,
-                          color: '#1f2937',
-                        }}
-                      >
-                        <Star
-                          size={13}
-                          fill="#fcdd09"
-                          color="#d4a000"
-                          aria-hidden="true"
-                        />
-                        {Number(business.rating || 4.8).toFixed(1)}
-                      </span>
+                      {typeof business.rating === 'number' && Number.isFinite(business.rating) && (
+                        <span
+                          className="tabular-nums"
+                          style={{
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: '0.25rem',
+                            fontSize: '0.75rem',
+                            fontWeight: 600,
+                            color: '#1f2937',
+                          }}
+                        >
+                          <Star
+                            size={13}
+                            fill="#fcdd09"
+                            color="#d4a000"
+                            aria-hidden="true"
+                          />
+                          {business.rating.toFixed(1)}
+                        </span>
+                      )}
                     </div>
                   </div>
                 </Card>

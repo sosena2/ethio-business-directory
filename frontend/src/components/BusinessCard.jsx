@@ -57,7 +57,7 @@ export function BusinessCard({ business, selected = false, onSelect }) {
           <MapPin size={13} aria-hidden="true" />
           {business.address || business.city}
         </span>
-        {typeof business.rating === 'number' && (
+        {typeof business.rating === 'number' && Number.isFinite(business.rating) && (
           <span
             className="tabular-nums"
             style={{
