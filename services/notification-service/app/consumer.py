@@ -5,7 +5,8 @@ import signal
 import sys
 import time
 import pika
-
+import threading
+from http.server import BaseHTTPRequestHandler, HTTPServer
 from .email_sender import send_email
 from .logging_config import configure_logging
 from .schemas import ALL_EVENTS, InvalidMessage, OtpEvent, parse_message
@@ -72,9 +73,27 @@ def connect() -> pika.BlockingConnection:
     params.retry_delay = 2
     return pika.BlockingConnection(params)
 
+class _Health(BaseHTTPRequestHandler):
+    def do_GET(self):
+        self.send_response(200)
+        self.end_headers()
+        self.wfile.write(b"ok")
 
+    def do_HEAD(self):
+        self.send_response(200)
+        self.end_headers()
+
+    def log_message(self, *args):
+        pass
+
+
+def _serve_health():
+    port = os.getenv("PORT")
+    if port:
+        HTTPServer(("0.0.0.0", int(port)), _Health).serve_forever()
 def main() -> None:
     configure_logging()
+    threading.Thread(target=_serve_health, daemon=True).start()
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
 
     while True:
