@@ -1,6 +1,8 @@
-﻿from datetime import timedelta
+from datetime import timedelta
 
+from django.contrib.auth import get_user_model
 from django.db import transaction
+from django.shortcuts import get_object_or_404
 from django.utils import timezone
 
 from rest_framework import generics, permissions, status
@@ -13,8 +15,8 @@ from rest_framework_simplejwt.views import (
 
 from .models import EmailOTP
 from .otp_service import issue_email_otp, verify_otp_code
+from .permissions import IsAdminRole
 from .serializers import RegisterSerializer, UserSerializer
-from django.contrib.auth import get_user_model
 
 User = get_user_model()
 
@@ -95,8 +97,9 @@ class VerifyEmailOTPView(APIView):
 
             user.is_active = True
             user.is_email_verified = True
+            user.status = User.Status.APPROVED
             user.save(
-                update_fields=["is_active", "is_email_verified"]
+                update_fields=["is_active", "is_email_verified", "status"]
             )
 
         return Response(
@@ -160,3 +163,43 @@ class RefreshView(TokenRefreshView):
 class CurrentUserView(APIView):
     def get(self, request):
         return Response(UserSerializer(request.user).data)
+
+
+class AdminUserListView(generics.ListAPIView):
+    permission_classes = [IsAdminRole]
+    serializer_class = UserSerializer
+
+    def get_queryset(self):
+        qs = User.objects.order_by("-date_joined", "-id")
+        status_filter = (self.request.query_params.get("status") or "").strip().lower()
+        if status_filter in {"pending", "approved", "rejected"}:
+            qs = qs.filter(status=status_filter)
+        return qs
+
+
+class AdminUserApproveView(APIView):
+    permission_classes = [IsAdminRole]
+
+    def patch(self, _request, pk):
+        user = get_object_or_404(User, pk=pk)
+        user.status = User.Status.APPROVED
+        user.is_active = True
+        user.is_email_verified = True
+        user.save(update_fields=["status", "is_active", "is_email_verified"])
+        return Response(UserSerializer(user).data, status=status.HTTP_200_OK)
+
+
+class AdminUserRejectView(APIView):
+    permission_classes = [IsAdminRole]
+
+    def patch(self, request, pk):
+        user = get_object_or_404(User, pk=pk)
+        if user.pk == request.user.pk:
+            return Response(
+                {"detail": "Administrators cannot reject their own account."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        user.status = User.Status.REJECTED
+        user.is_active = False
+        user.save(update_fields=["status", "is_active"])
+        return Response(UserSerializer(user).data, status=status.HTTP_200_OK)

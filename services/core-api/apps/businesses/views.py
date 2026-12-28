@@ -1,9 +1,10 @@
-﻿from django.contrib.gis.geos import Point
+from django.contrib.gis.geos import Point
 from django.db.models import Q
 from rest_framework import generics, permissions
 from rest_framework.exceptions import PermissionDenied
 from rest_framework.pagination import PageNumberPagination
 
+from apps.accounts.permissions import IsAdminRole, is_admin_user
 from .clients import geocode
 from .events import notify_listing
 from .models import Business, Category, SubCity
@@ -100,7 +101,7 @@ class BusinessListCreateView(generics.ListCreateAPIView):
 
     def get_queryset(self):
         user = self.request.user
-        if user.is_staff:
+        if is_admin_user(user):
             return Business.objects.select_related("category", "sub_city", "owner").all()
         return Business.objects.select_related("category", "sub_city", "owner").filter(
             owner=user
@@ -129,7 +130,7 @@ class BusinessDetailView(generics.RetrieveUpdateAPIView):
 
     def get_queryset(self):
         user = self.request.user
-        if user.is_staff:
+        if is_admin_user(user):
             return Business.objects.select_related("category", "sub_city", "owner").all()
         return Business.objects.select_related("category", "sub_city", "owner").filter(
             owner=user
@@ -137,7 +138,7 @@ class BusinessDetailView(generics.RetrieveUpdateAPIView):
 
     def perform_update(self, serializer):
         business = self.get_object()
-        if business.status == "approved" and not self.request.user.is_staff:
+        if business.status == "approved" and not is_admin_user(self.request.user):
             raise PermissionDenied(
                 "Approved businesses can only be edited by an administrator."
             )
@@ -167,7 +168,7 @@ class BusinessDetailView(generics.RetrieveUpdateAPIView):
             else:
                 save_kwargs["location"] = None
 
-        resubmitted = previous_status == "rejected" and not self.request.user.is_staff
+        resubmitted = previous_status == "rejected" and not is_admin_user(self.request.user)
         if resubmitted:
             save_kwargs["status"] = "pending"
             save_kwargs["rejection_reason"] = ""
@@ -179,7 +180,7 @@ class BusinessDetailView(generics.RetrieveUpdateAPIView):
 
 class BusinessApprovalView(generics.UpdateAPIView):
     serializer_class = BusinessSerializer
-    permission_classes = [permissions.IsAdminUser]
+    permission_classes = [IsAdminRole]
     queryset = Business.objects.all()
 
     def perform_update(self, serializer):
@@ -191,7 +192,7 @@ class BusinessApprovalView(generics.UpdateAPIView):
 
 class BusinessRejectionView(generics.UpdateAPIView):
     serializer_class = BusinessSerializer
-    permission_classes = [permissions.IsAdminUser]
+    permission_classes = [IsAdminRole]
     queryset = Business.objects.all()
 
     def perform_update(self, serializer):
