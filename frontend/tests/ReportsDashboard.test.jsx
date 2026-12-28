@@ -15,22 +15,24 @@ const MOCK_ROWS = [
   { category: 'Retail & Crafts', sub_city: 'Gullele', region: 'Addis Ababa', count: 1 },
 ];
 
-const PENDING_USERS = [
+const PENDING_BUSINESSES = [
   {
     id: 10,
-    username: 'abeba_owner',
-    email: 'abeba@example.et',
-    role: 'member',
+    name: 'Abeba Specialty Coffee',
+    category: 'Cafe & Coffee',
+    sub_city: 'Bole',
+    owner_email: 'abeba@example.et',
     status: 'pending',
-    is_active: false,
+    rejection_reason: '',
   },
   {
     id: 11,
-    username: 'dawit_tech',
-    email: 'dawit@example.et',
-    role: 'member',
+    name: 'Dawit Cloud Systems',
+    category: 'Technology',
+    sub_city: 'Arada',
+    owner_email: 'dawit@example.et',
     status: 'pending',
-    is_active: false,
+    rejection_reason: '',
   },
 ];
 
@@ -55,7 +57,7 @@ describe('Reports & Role-Based Dashboard', () => {
       sub_city: ['Arada', 'Bole', 'Yeka'],
       region: ['Addis Ababa', 'Sidama'],
     });
-    vi.spyOn(api, 'getUsers').mockResolvedValue(PENDING_USERS);
+    vi.spyOn(api, 'getBusinesses').mockResolvedValue(PENDING_BUSINESSES);
 
     const summarySpy = vi
       .spyOn(api, 'getReportSummary')
@@ -102,7 +104,7 @@ describe('Reports & Role-Based Dashboard', () => {
     );
   });
 
-  it('allows admin to download PDF/Excel and approve or reject pending users', async () => {
+  it('allows admin to download PDF/Excel and approve or reject pending business listings', async () => {
     const user = userEvent.setup({ delay: null });
     vi.spyOn(api, 'getReportFilters').mockResolvedValue({
       category: ['Cafe & Coffee'],
@@ -115,17 +117,17 @@ describe('Reports & Role-Based Dashboard', () => {
       total: 4,
       rows: [MOCK_ROWS[0]],
     });
-    vi.spyOn(api, 'getUsers').mockResolvedValue(PENDING_USERS);
+    vi.spyOn(api, 'getBusinesses').mockResolvedValue(PENDING_BUSINESSES);
 
-    const approveSpy = vi.spyOn(api, 'approveUser').mockResolvedValue({
-      ...PENDING_USERS[0],
+    const approveSpy = vi.spyOn(api, 'approveBusiness').mockResolvedValue({
+      ...PENDING_BUSINESSES[0],
       status: 'approved',
-      is_active: true,
+      rejection_reason: '',
     });
-    const rejectSpy = vi.spyOn(api, 'rejectUser').mockResolvedValue({
-      ...PENDING_USERS[1],
+    const rejectSpy = vi.spyOn(api, 'rejectBusiness').mockResolvedValue({
+      ...PENDING_BUSINESSES[1],
       status: 'rejected',
-      is_active: false,
+      rejection_reason: 'Missing street number',
     });
 
     let resolvePdf;
@@ -150,31 +152,50 @@ describe('Reports & Role-Based Dashboard', () => {
       expect(screen.getByText('Aggregated Report Results')).toBeInTheDocument();
     });
 
-    // Pending users table & Approve/Reject buttons
-    const usersTable = screen.getByRole('table', { name: 'User approvals table' });
-    expect(within(usersTable).getByText('abeba_owner')).toBeInTheDocument();
-    expect(within(usersTable).getByText('dawit_tech')).toBeInTheDocument();
+    expect(screen.getByText('Business Listing Approvals')).toBeInTheDocument();
 
-    const approveButtons = within(usersTable).getAllByRole('button', {
+    // Pending businesses table & Approve/Reject buttons
+    const bizTable = screen.getByRole('table', {
+      name: 'Business approvals table',
+    });
+    expect(
+      within(bizTable).getByText('Abeba Specialty Coffee')
+    ).toBeInTheDocument();
+    expect(
+      within(bizTable).getByText('Dawit Cloud Systems')
+    ).toBeInTheDocument();
+
+    const approveButtons = within(bizTable).getAllByRole('button', {
       name: /approve/i,
     });
     await user.click(approveButtons[0]);
     await waitFor(() => {
       expect(approveSpy).toHaveBeenCalledWith(10);
       expect(
-        screen.getByText('User "abeba_owner" has been approved.')
+        screen.getByText('Business "Abeba Specialty Coffee" has been approved.')
       ).toBeInTheDocument();
     });
-    expect(within(usersTable).queryByText('abeba_owner')).not.toBeInTheDocument();
+    expect(
+      within(bizTable).queryByText('Abeba Specialty Coffee')
+    ).not.toBeInTheDocument();
 
-    const rejectButtons = within(usersTable).getAllByRole('button', {
+    const rejectButtons = within(bizTable).getAllByRole('button', {
       name: /reject/i,
     });
     await user.click(rejectButtons[0]);
+
+    const reasonInput = screen.getByLabelText(/rejection reason/i);
+    await user.click(screen.getByRole('button', { name: /confirm rejection/i }));
+    expect(
+      screen.getByText('Please provide a reason for rejecting this business.')
+    ).toBeInTheDocument();
+
+    await user.type(reasonInput, 'Missing street number');
+    await user.click(screen.getByRole('button', { name: /confirm rejection/i }));
     await waitFor(() => {
-      expect(rejectSpy).toHaveBeenCalledWith(11);
+      expect(rejectSpy).toHaveBeenCalledWith(11, 'Missing street number');
       expect(
-        screen.getByText('User "dawit_tech" has been rejected.')
+        screen.getByText('Business "Dawit Cloud Systems" has been rejected.')
       ).toBeInTheDocument();
     });
 
@@ -200,9 +221,8 @@ describe('Reports & Role-Based Dashboard', () => {
     expect(exportSpy).toHaveBeenCalledTimes(2);
   });
 
-  it('lets regular users access their own dashboard without graphs, downloads, or user approvals', async () => {
+  it('lets regular users access their own dashboard without graphs, downloads, or business approvals', async () => {
     const getSummarySpy = vi.spyOn(api, 'getReportSummary');
-    const getUsersSpy = vi.spyOn(api, 'getUsers');
     vi.spyOn(api, 'getBusinesses').mockResolvedValue([
       {
         id: 'bus-50',
@@ -222,7 +242,9 @@ describe('Reports & Role-Based Dashboard', () => {
     });
 
     await waitFor(() => {
-      expect(screen.getByRole('heading', { name: 'My Dashboard' })).toBeInTheDocument();
+      expect(
+        screen.getByRole('heading', { name: 'My Dashboard' })
+      ).toBeInTheDocument();
     });
 
     expect(screen.getByText('Member Roastery')).toBeInTheDocument();
@@ -237,8 +259,9 @@ describe('Reports & Role-Based Dashboard', () => {
     expect(
       screen.queryByRole('button', { name: /download excel/i })
     ).not.toBeInTheDocument();
-    expect(screen.queryByText('User Account Approvals')).not.toBeInTheDocument();
+    expect(
+      screen.queryByText('Business Listing Approvals')
+    ).not.toBeInTheDocument();
     expect(getSummarySpy).not.toHaveBeenCalled();
-    expect(getUsersSpy).not.toHaveBeenCalled();
   });
 });
