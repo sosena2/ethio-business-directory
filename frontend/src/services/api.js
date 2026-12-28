@@ -265,10 +265,14 @@ export async function apiRequest(path, options = {}) {
     ...headers,
   };
 
-  let serializedBody = body;
-  if (body !== undefined && typeof body !== 'string') {
-    requestHeaders['Content-Type'] = 'application/json';
-    serializedBody = JSON.stringify(body);
+    let serializedBody = body;
+  if (body !== undefined) {
+    if (typeof body !== 'string') {
+      serializedBody = JSON.stringify(body);
+    }
+    if (!requestHeaders['Content-Type']) {
+      requestHeaders['Content-Type'] = 'application/json';
+    }
   }
 
   let response;
