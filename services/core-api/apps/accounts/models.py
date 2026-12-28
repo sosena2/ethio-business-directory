@@ -1,26 +1,36 @@
-﻿from django.contrib.auth.models import AbstractUser
+from django.contrib.auth.models import AbstractUser
 from django.db import models
 
 
 class User(AbstractUser):
-    """Directory account with explicit member/admin role."""
+    """Directory account with explicit member/admin role and approval status."""
 
     class Role(models.TextChoices):
         MEMBER = "member", "Member"
         ADMIN = "admin", "Administrator"
+
+    class Status(models.TextChoices):
+        PENDING = "pending", "Pending"
+        APPROVED = "approved", "Approved"
+        REJECTED = "rejected", "Rejected"
 
     role = models.CharField(
         max_length=10,
         choices=Role.choices,
         default=Role.MEMBER,
     )
-
+    status = models.CharField(
+        max_length=10,
+        choices=Status.choices,
+        default=Status.APPROVED,
+    )
     is_email_verified = models.BooleanField(default=False)
 
     def save(self, *args, **kwargs):
         if self.is_superuser:
             self.role = self.Role.ADMIN
             self.is_email_verified = True
+            self.status = self.Status.APPROVED
 
         super().save(*args, **kwargs)
 

@@ -7,6 +7,35 @@ const DEFAULT_CENTER = { lat: 9.0192, lng: 38.7525 };
 let mockBusinesses = structuredClone(mockBusinessesFixture);
 let mockListings = structuredClone(mockListingsFixture);
 let mockUser = null;
+let mockUsers = [
+  {
+    id: 1,
+    username: 'admin',
+    email: 'admin@directory.example.et',
+    role: 'admin',
+    status: 'approved',
+    is_active: true,
+    is_email_verified: true,
+  },
+  {
+    id: 2,
+    username: 'abeba_owner',
+    email: 'abeba@directory.example.et',
+    role: 'member',
+    status: 'pending',
+    is_active: false,
+    is_email_verified: false,
+  },
+  {
+    id: 3,
+    username: 'dawit_tech',
+    email: 'dawit@directory.example.et',
+    role: 'member',
+    status: 'pending',
+    is_active: false,
+    is_email_verified: false,
+  },
+];
 
 /**
  * Error raised for failed API requests or invalid responses.
@@ -40,6 +69,35 @@ export function resetMockStore() {
   mockBusinesses = structuredClone(mockBusinessesFixture);
   mockListings = structuredClone(mockListingsFixture);
   mockUser = null;
+  mockUsers = [
+    {
+      id: 1,
+      username: 'admin',
+      email: 'admin@directory.example.et',
+      role: 'admin',
+      status: 'approved',
+      is_active: true,
+      is_email_verified: true,
+    },
+    {
+      id: 2,
+      username: 'abeba_owner',
+      email: 'abeba@directory.example.et',
+      role: 'member',
+      status: 'pending',
+      is_active: false,
+      is_email_verified: false,
+    },
+    {
+      id: 3,
+      username: 'dawit_tech',
+      email: 'dawit@directory.example.et',
+      role: 'member',
+      status: 'pending',
+      is_active: false,
+      is_email_verified: false,
+    },
+  ];
 }
 
 function getStorage() {
@@ -343,6 +401,46 @@ export async function getCurrentUser() {
 export function logoutUser() {
   mockUser = null;
   clearAuthTokens();
+}
+
+export async function getUsers({ status = '' } = {}) {
+  if (isMockMode()) {
+    const filtered = status
+      ? mockUsers.filter((u) => u.status === status.toLowerCase())
+      : mockUsers;
+    return structuredClone(filtered);
+  }
+  const query = buildQuery({ status });
+  const data = await apiRequest(`/api/auth/users/${query}`, { method: 'GET' });
+  return Array.isArray(data) ? data : data?.results || [];
+}
+
+export async function approveUser(userId) {
+  if (isMockMode()) {
+    mockUsers = mockUsers.map((u) =>
+      String(u.id) === String(userId)
+        ? { ...u, status: 'approved', is_active: true, is_email_verified: true }
+        : u
+    );
+    const updated = mockUsers.find((u) => String(u.id) === String(userId));
+    if (!updated) throw new ApiError('User not found', { status: 404 });
+    return structuredClone(updated);
+  }
+  return apiRequest(`/api/auth/users/${userId}/approve/`, { method: 'PATCH' });
+}
+
+export async function rejectUser(userId) {
+  if (isMockMode()) {
+    mockUsers = mockUsers.map((u) =>
+      String(u.id) === String(userId)
+        ? { ...u, status: 'rejected', is_active: false }
+        : u
+    );
+    const updated = mockUsers.find((u) => String(u.id) === String(userId));
+    if (!updated) throw new ApiError('User not found', { status: 404 });
+    return structuredClone(updated);
+  }
+  return apiRequest(`/api/auth/users/${userId}/reject/`, { method: 'PATCH' });
 }
 
 /* Reference Lookups */

@@ -1,15 +1,18 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
   ApiError,
+  approveUser,
   exportReport,
   getBusinesses,
   getCategories,
   getPublicBusinesses,
   getReportSummary,
   getSubCities,
+  getUsers,
   loginUser,
   normalizeBusiness,
   registerBusiness,
+  rejectUser,
   resetMockStore,
   searchBusinesses,
   submitListing,
@@ -326,5 +329,12 @@ describe('API client (services/api.js)', () => {
     expect(created.status).toBe('pending');
     const updated = await getBusinesses();
     expect(updated[0].name).toBe('Entoto Crafts');
+
+    const pendingUsers = await getUsers({ status: 'pending' });
+    expect(pendingUsers.length).toBeGreaterThan(0);
+    const approvedUser = await approveUser(pendingUsers[0].id);
+    expect(approvedUser.status).toBe('approved');
+    const rejectedUser = await rejectUser(pendingUsers[1].id);
+    expect(rejectedUser.status).toBe('rejected');
   });
 });

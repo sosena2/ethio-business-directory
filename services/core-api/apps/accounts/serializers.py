@@ -1,4 +1,4 @@
-﻿from django.contrib.auth import get_user_model
+from django.contrib.auth import get_user_model
 from rest_framework import serializers
 
 from .otp_service import issue_email_otp
@@ -15,8 +15,8 @@ class RegisterSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = User
-        fields = ("id", "username", "email", "password", "role")
-        read_only_fields = ("id", "role")
+        fields = ("id", "username", "email", "password", "role", "status")
+        read_only_fields = ("id", "role", "status")
         extra_kwargs = {
             "email": {
                 "required": True,
@@ -37,6 +37,7 @@ class RegisterSerializer(serializers.ModelSerializer):
         user = User.objects.create_user(
             password=password,
             role=User.Role.MEMBER,
+            status=User.Status.PENDING,
             is_active=False,
             is_email_verified=False,
             **validated_data,
@@ -50,5 +51,15 @@ class RegisterSerializer(serializers.ModelSerializer):
 class UserSerializer(serializers.ModelSerializer):
     class Meta:
         model = User
-        fields = ("id", "username", "email", "role")
+        fields = (
+            "id",
+            "username",
+            "email",
+            "role",
+            "status",
+            "is_active",
+            "is_email_verified",
+            "is_staff",
+            "date_joined",
+        )
         read_only_fields = fields
