@@ -83,7 +83,13 @@ The default Compose database settings are `postgres` / `postgres`, database `p3_
 
 ### Sample data
 
-`data/sample/businesses.csv` contains sample business data. The current `scripts/seed_businesses.py` is a placeholder that prints the CSV path; it does not insert rows into the database yet.
+`data/sample/businesses.csv` contains 20 sample Ethiopian businesses across multiple regions. Seed them idempotently into `core-api`:
+
+```bash
+docker compose exec core-api python manage.py seed_businesses
+```
+
+Or run `python scripts/seed_businesses.py` when `DJANGO_SETTINGS_MODULE` and PostGIS environment variables are configured.
 
 ### Synthetic data analysis
 
@@ -141,6 +147,9 @@ Requests to the gateway use `http://localhost:8080` as the base URL.
 | `POST /api/auth/token/` | Core API | Obtain an access and refresh token pair |
 | `POST /api/auth/token/refresh/` | Core API | Refresh an access token |
 | `GET /api/auth/me/` | Core API | Return the authenticated user's profile |
+| `GET /api/businesses/public/` | Core API | Paginated nationwide directory of approved businesses (`q`, `category`, `city`, `sub_city`, `region`, `page`, `page_size`) |
+| `GET /api/businesses/categories/` | Core API | Public list of category IDs and names |
+| `GET /api/businesses/sub-cities/` | Core API | Public list of sub-city IDs and regions |
 | `GET /api/search/` | Core API | Public radius search of approved businesses; accepts `latitude`, `longitude`, `radius_km`, and optional `category` |
 | `GET /api/reports/summary` | Core API | Admin-only grouped counts; accepts `group_by` and optional `category`, `sub_city`, and `region` filters |
 | `/api/*` | Core API | Proxy all API requests to Django, preserving the Authorization header |
