@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
+  Building2,
   CheckCircle2,
   FileSpreadsheet,
   FileText,
   RotateCcw,
-  Users,
   XCircle,
 } from 'lucide-react';
 import { Link } from 'react-router-dom';
@@ -21,13 +21,12 @@ import {
 } from '../components/shared/index.js';
 import { useAuth } from '../context/AuthContext.jsx';
 import {
-  approveUser,
+  approveBusiness,
   exportReport,
   getBusinesses,
   getReportFilters,
   getReportSummary,
-  getUsers,
-  rejectUser,
+  rejectBusiness,
 } from '../services/api.js';
 
 function aggregateByField(rows, field) {
@@ -221,15 +220,18 @@ function AdminDashboard() {
   const [exportingType, setExportingType] = useState(null);
   const [exportStatus, setExportStatus] = useState({ type: null, message: '' });
 
-  const [users, setUsers] = useState([]);
-  const [userFilter, setUserFilter] = useState('pending');
-  const [isLoadingUsers, setIsLoadingUsers] = useState(true);
-  const [usersError, setUsersError] = useState('');
-  const [actingUserId, setActingUserId] = useState(null);
-  const [userActionStatus, setUserActionStatus] = useState({
+  const [businesses, setBusinesses] = useState([]);
+  const [businessFilter, setBusinessFilter] = useState('pending');
+  const [isLoadingBusinesses, setIsLoadingBusinesses] = useState(true);
+  const [businessesError, setBusinessesError] = useState('');
+  const [actingBusinessId, setActingBusinessId] = useState(null);
+  const [businessActionStatus, setBusinessActionStatus] = useState({
     type: null,
     message: '',
   });
+  const [rejectingBusiness, setRejectingBusiness] = useState(null);
+  const [rejectionReason, setRejectionReason] = useState('');
+  const [rejectionError, setRejectionError] = useState('');
 
   async function loadFilters() {
     try {
@@ -265,21 +267,24 @@ function AdminDashboard() {
     }
   }
 
-  async function loadUsers(statusFilter = userFilter) {
-    setIsLoadingUsers(true);
-    setUsersError('');
+  async function loadBusinesses() {
+    setIsLoadingBusinesses(true);
+    setBusinessesError('');
     try {
-      const data = await getUsers({ status: statusFilter });
-      setUsers(Array.isArray(data) ? data : []);
+      const data = await getBusinesses();
+      setBusinesses(Array.isArray(data) ? data : []);
     } catch (err) {
-      setUsersError(err?.message || 'Unable to load user accounts.');
+      setBusinessesError(
+        err?.message || 'Unable to load business listings.'
+      );
     } finally {
-      setIsLoadingUsers(false);
+      setIsLoadingBusinesses(false);
     }
   }
 
   useEffect(() => {
     loadFilters();
+    loadBusinesses();
   }, []);
 
   useEffect(() => {
@@ -292,9 +297,14 @@ function AdminDashboard() {
     filters.endDate,
   ]);
 
-  useEffect(() => {
-    loadUsers(userFilter);
-  }, [userFilter]);
+  const filteredBusinesses = useMemo(() => {
+    if (!businessFilter) {
+      return businesses;
+    }
+    return businesses.filter(
+      (item) => String(item.status || 'pending').toLowerCase() === businessFilter
+    );
+  }, [businesses, businessFilter]);
 
   const rows = report?.rows || [];
   const totalBusinesses = report?.total ?? 0;
@@ -353,35 +363,86 @@ function AdminDashboard() {
     }
   }
 
-  async function handleUserModeration(targetUser, action) {
-    setUserActionStatus({ type: null, message: '' });
-    setActingUserId(targetUser.id);
+  async function handleApproveBusiness(targetBusiness) {
+    setBusinessActionStatus({ type: null, message: '' });
+    setActingBusinessId(targetBusiness.id);
     try {
-      const updated =
-        action === 'approve'
-          ? await approveUser(targetUser.id)
-          : await rejectUser(targetUser.id);
-      setUsers((prev) => {
-        const mapped = prev.map((item) =>
+      const updated = await approveBusiness(targetBusiness.id);
+      setBusinesses((prev) =>
+        prev.map((item) =>
           String(item.id) === String(updated.id) ? updated : item
-        );
-        return userFilter
-          ? mapped.filter((item) => item.status === userFilter)
-          : mapped;
-      });
-      setUserActionStatus({
+        )
+      );
+      if (String(rejectingBusiness?.id) === String(targetBusiness.id)) {
+        setRejectingBusiness(null);
+        setRejectionReason('');
+        setRejectionError('');
+      }
+      setBusinessActionStatus({
         type: 'success',
-        message: `User "${updated.username}" has been ${updated.status}.`,
+        message: `Business "${updated.name}" has been approved.`,
       });
     } catch (err) {
-      setUserActionStatus({
+      setBusinessActionStatus({
         type: 'error',
         message:
           err?.message ||
-          `Failed to ${action} user "${targetUser.username}".`,
+          `Failed to approve business "${targetBusiness.name}".`,
       });
     } finally {
-      setActingUserId(null);
+      setActingBusinessId(null);
+    }
+  }
+
+  function startRejectBusiness(targetBusiness) {
+    setRejectingBusiness(targetBusiness);
+    setRejectionReason(targetBusiness.rejection_reason || '');
+    setRejectionError('');
+    setBusinessActionStatus({ type: null, message: '' });
+  }
+
+  function cancelRejectBusiness() {
+    setRejectingBusiness(null);
+    setRejectionReason('');
+    setRejectionError('');
+  }
+
+  async function handleConfirmRejectBusiness(event) {
+    event.preventDefault();
+    if (!rejectingBusiness) {
+      return;
+    }
+    const trimmed = rejectionReason.trim();
+    if (!trimmed) {
+      setRejectionError('Please provide a reason for rejecting this business.');
+      return;
+    }
+
+    setRejectionError('');
+    setBusinessActionStatus({ type: null, message: '' });
+    setActingBusinessId(rejectingBusiness.id);
+    try {
+      const updated = await rejectBusiness(rejectingBusiness.id, trimmed);
+      setBusinesses((prev) =>
+        prev.map((item) =>
+          String(item.id) === String(updated.id) ? updated : item
+        )
+      );
+      setRejectingBusiness(null);
+      setRejectionReason('');
+      setBusinessActionStatus({
+        type: 'success',
+        message: `Business "${updated.name}" has been rejected.`,
+      });
+    } catch (err) {
+      setBusinessActionStatus({
+        type: 'error',
+        message:
+          err?.message ||
+          `Failed to reject business "${rejectingBusiness.name}".`,
+      });
+    } finally {
+      setActingBusinessId(null);
     }
   }
 
@@ -392,7 +453,7 @@ function AdminDashboard() {
           <h1>Report Dashboard</h1>
           <p>
             Analyze registered businesses by category, area, status, and date range,
-            export official PDF and Excel reports, and approve or reject pending users.
+            export official PDF and Excel reports, and approve or reject business listings.
           </p>
         </div>
 
@@ -547,111 +608,197 @@ function AdminDashboard() {
 
       <Card
         padding="lg"
-        title="User Account Approvals"
-        subtitle="Approve or reject registered user accounts immediately."
+        title="Business Listing Approvals"
+        subtitle="Approve or reject submitted business listings so owners receive status notifications."
         headerAction={
           <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-            <Users size={16} color="#078930" aria-hidden="true" />
+            <Building2 size={16} color="#078930" aria-hidden="true" />
             <select
-              aria-label="Filter users by status"
+              aria-label="Filter businesses by status"
               className="field-control"
               style={{ width: 'auto', padding: '0.35rem 0.6rem' }}
-              value={userFilter}
-              onChange={(event) => setUserFilter(event.target.value)}
+              value={businessFilter}
+              onChange={(event) => setBusinessFilter(event.target.value)}
             >
               <option value="pending">Pending</option>
               <option value="approved">Approved</option>
               <option value="rejected">Rejected</option>
-              <option value="">All users</option>
+              <option value="">All businesses</option>
             </select>
           </div>
         }
       >
         <div className="stack-md">
-          <Alert variant={userActionStatus.type}>{userActionStatus.message}</Alert>
+          <Alert variant={businessActionStatus.type}>
+            {businessActionStatus.message}
+          </Alert>
 
-          {isLoadingUsers && <LoadingState label="Loading user accounts..." count={2} />}
+          {rejectingBusiness && (
+            <form
+              noValidate
+              onSubmit={handleConfirmRejectBusiness}
+              aria-label="Reject business listing form"
+              style={{
+                padding: '1rem',
+                borderRadius: '0.75rem',
+                border: '1px solid #fecaca',
+                background: '#fef2f2',
+              }}
+            >
+              <div className="stack-sm">
+                <strong style={{ color: '#991b1b' }}>
+                  Reject &ldquo;{rejectingBusiness.name}&rdquo;
+                </strong>
+                <Input
+                  as="textarea"
+                  rows={2}
+                  label="Rejection reason"
+                  name="rejectionReason"
+                  placeholder="Explain why this business listing was rejected..."
+                  value={rejectionReason}
+                  error={rejectionError}
+                  onChange={(event) => setRejectionReason(event.target.value)}
+                  required
+                />
+                <div style={{ display: 'flex', gap: '0.5rem', justifyContent: 'flex-end' }}>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="secondary"
+                    onClick={cancelRejectBusiness}
+                    disabled={
+                      String(actingBusinessId) === String(rejectingBusiness.id)
+                    }
+                  >
+                    Cancel
+                  </Button>
+                  <Button
+                    type="submit"
+                    size="sm"
+                    variant="danger"
+                    isLoading={
+                      String(actingBusinessId) === String(rejectingBusiness.id)
+                    }
+                  >
+                    Confirm Rejection
+                  </Button>
+                </div>
+              </div>
+            </form>
+          )}
 
-          {!isLoadingUsers && usersError && (
+          {isLoadingBusinesses && (
+            <LoadingState label="Loading business listings..." count={2} />
+          )}
+
+          {!isLoadingBusinesses && businessesError && (
             <ErrorState
-              title="Could not load user accounts"
-              description={usersError}
-              onRetry={() => loadUsers(userFilter)}
+              title="Could not load business listings"
+              description={businessesError}
+              onRetry={loadBusinesses}
             />
           )}
 
-          {!isLoadingUsers && !usersError && users.length === 0 && (
-            <EmptyState
-              title="No users match this status filter"
-              description="Switch the status dropdown to view other registered accounts."
-            />
-          )}
+          {!isLoadingBusinesses &&
+            !businessesError &&
+            filteredBusinesses.length === 0 && (
+              <EmptyState
+                title="No business listings match this status filter"
+                description="Switch the status dropdown to view other submitted businesses."
+              />
+            )}
 
-          {!isLoadingUsers && !usersError && users.length > 0 && (
-            <div className="table-wrap">
-              <table className="data-table" aria-label="User approvals table">
-                <thead>
-                  <tr>
-                    <th>Username</th>
-                    <th>Email</th>
-                    <th>Role</th>
-                    <th>Status</th>
-                    <th style={{ textAlign: 'right' }}>Actions</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {users.map((item) => {
-                    const userStatus = String(
-                      item.status || (item.is_active ? 'approved' : 'pending')
-                    ).toLowerCase();
-                    const busy = String(actingUserId) === String(item.id);
-                    return (
-                      <tr key={item.id}>
-                        <td style={{ fontWeight: 600 }}>{item.username}</td>
-                        <td>{item.email}</td>
-                        <td style={{ textTransform: 'capitalize' }}>{item.role}</td>
-                        <td>
-                          <StatusBadge status={userStatus} />
-                        </td>
-                        <td style={{ textAlign: 'right' }}>
-                          <div
-                            style={{
-                              display: 'inline-flex',
-                              gap: '0.4rem',
-                              justifyContent: 'flex-end',
-                            }}
-                          >
-                            {userStatus !== 'approved' && (
-                              <Button
-                                size="sm"
-                                variant="primary"
-                                isLoading={busy}
-                                leftIcon={<CheckCircle2 size={14} />}
-                                onClick={() => handleUserModeration(item, 'approve')}
+          {!isLoadingBusinesses &&
+            !businessesError &&
+            filteredBusinesses.length > 0 && (
+              <div className="table-wrap">
+                <table
+                  className="data-table"
+                  aria-label="Business approvals table"
+                >
+                  <thead>
+                    <tr>
+                      <th>Business</th>
+                      <th>Category</th>
+                      <th>Area</th>
+                      <th>Owner Email</th>
+                      <th>Status</th>
+                      <th style={{ textAlign: 'right' }}>Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {filteredBusinesses.map((item) => {
+                      const bizStatus = String(
+                        item.status || 'pending'
+                      ).toLowerCase();
+                      const busy =
+                        String(actingBusinessId) === String(item.id);
+                      return (
+                        <tr key={item.id}>
+                          <td>
+                            <Link
+                              to={`/business/${item.id}`}
+                              style={{ fontWeight: 600, color: '#078930' }}
+                            >
+                              {item.name}
+                            </Link>
+                            {item.rejection_reason && bizStatus === 'rejected' && (
+                              <div
+                                style={{
+                                  fontSize: '0.8rem',
+                                  color: '#991b1b',
+                                  marginTop: '0.2rem',
+                                }}
                               >
-                                Approve
-                              </Button>
+                                Reason: {item.rejection_reason}
+                              </div>
                             )}
-                            {userStatus !== 'rejected' && item.role !== 'admin' && (
-                              <Button
-                                size="sm"
-                                variant="danger"
-                                isLoading={busy}
-                                leftIcon={<XCircle size={14} />}
-                                onClick={() => handleUserModeration(item, 'reject')}
-                              >
-                                Reject
-                              </Button>
-                            )}
-                          </div>
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
-          )}
+                          </td>
+                          <td>{item.category || '—'}</td>
+                          <td>{item.sub_city || item.city || '—'}</td>
+                          <td>{item.owner_email || item.email || '—'}</td>
+                          <td>
+                            <StatusBadge status={bizStatus} />
+                          </td>
+                          <td style={{ textAlign: 'right' }}>
+                            <div
+                              style={{
+                                display: 'inline-flex',
+                                gap: '0.4rem',
+                                justifyContent: 'flex-end',
+                              }}
+                            >
+                              {bizStatus !== 'approved' && (
+                                <Button
+                                  size="sm"
+                                  variant="primary"
+                                  isLoading={busy}
+                                  leftIcon={<CheckCircle2 size={14} />}
+                                  onClick={() => handleApproveBusiness(item)}
+                                >
+                                  Approve
+                                </Button>
+                              )}
+                              {bizStatus !== 'rejected' && (
+                                <Button
+                                  size="sm"
+                                  variant="danger"
+                                  isLoading={busy}
+                                  leftIcon={<XCircle size={14} />}
+                                  onClick={() => startRejectBusiness(item)}
+                                >
+                                  Reject
+                                </Button>
+                              )}
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            )}
         </div>
       </Card>
     </div>
@@ -660,7 +807,7 @@ function AdminDashboard() {
 
 /**
  * Role-aware Dashboard: regular users manage their own registered businesses without
- * analytics charts or report downloads; admins get full analytics, exports, and user approvals.
+ * analytics charts or report downloads; admins get full analytics, exports, and business approvals.
  */
 export function Reports() {
   const auth = useAuth();
