@@ -5,8 +5,8 @@ import { describe, expect, it, vi } from 'vitest';
 import App from '../src/App.jsx';
 import { resetMockStore } from '../src/services/api.js';
 
-describe('Authentication and route protection', () => {
-  it('redirects unauthenticated users to /login and blocks non-admins from Dashboard', async () => {
+describe('Authentication and role-based dashboard access', () => {
+  it('redirects unauthenticated users to /login and lets regular users view their dashboard without graphs or downloads', async () => {
     vi.stubEnv('VITE_USE_MOCKS', 'true');
     resetMockStore();
     window.localStorage.clear();
@@ -34,13 +34,23 @@ describe('Authentication and route protection', () => {
       ).toBeInTheDocument();
     });
 
-    // Non-admin member cannot view /reports Dashboard
+    // Regular member opens Dashboard without access-denied error, but cannot see charts or exports
     await user.click(screen.getByRole('link', { name: 'Dashboard' }));
     await waitFor(() => {
       expect(
-        screen.getByText('Administrator access required')
+        screen.getByRole('heading', { name: 'My Dashboard' })
       ).toBeInTheDocument();
     });
+    expect(
+      screen.queryByText(/Administrator access required/i)
+    ).not.toBeInTheDocument();
+    expect(screen.queryByText('Businesses by Category')).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: /download pdf/i })
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: /download excel/i })
+    ).not.toBeInTheDocument();
   });
 
   it('supports account creation and email OTP verification tabs', async () => {

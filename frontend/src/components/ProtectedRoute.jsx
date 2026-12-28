@@ -1,11 +1,11 @@
 import { Navigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext.jsx';
-import { ErrorState, LoadingState } from './shared/index.js';
+import { LoadingState } from './shared/index.js';
 
 /**
- * Route guard enforcing authentication and optional administrator role access.
+ * Route guard ensuring the user is signed in before viewing protected pages.
  */
-export function ProtectedRoute({ children, requireAdmin = false }) {
+export function ProtectedRoute({ children }) {
   const auth = useAuth();
   const location = useLocation();
 
@@ -15,15 +15,6 @@ export function ProtectedRoute({ children, requireAdmin = false }) {
 
   if (!auth.isAuthenticated) {
     return <Navigate to="/login" state={{ from: location }} replace />;
-  }
-
-  if (requireAdmin && !auth.isAdmin) {
-    return (
-      <ErrorState
-        title="Administrator access required"
-        description="Your account does not have permission to view directory analytics and exports."
-      />
-    );
   }
 
   return children;

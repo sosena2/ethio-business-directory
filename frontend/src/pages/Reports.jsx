@@ -1,18 +1,33 @@
 import { useEffect, useMemo, useState } from 'react';
-import { FileSpreadsheet, FileText, RotateCcw } from 'lucide-react';
+import {
+  CheckCircle2,
+  FileSpreadsheet,
+  FileText,
+  RotateCcw,
+  Users,
+  XCircle,
+} from 'lucide-react';
+import { Link } from 'react-router-dom';
 import { ReportCharts, ReportTable } from '../components/report-dashboard/index.js';
 import {
   Alert,
   Button,
+  Card,
   EmptyState,
   ErrorState,
   Input,
   LoadingState,
+  StatusBadge,
 } from '../components/shared/index.js';
+import { useAuth } from '../context/AuthContext.jsx';
 import {
+  approveUser,
   exportReport,
+  getBusinesses,
   getReportFilters,
   getReportSummary,
+  getUsers,
+  rejectUser,
 } from '../services/api.js';
 
 function aggregateByField(rows, field) {
@@ -40,11 +55,149 @@ function triggerFileDownload(blob, filename) {
   URL.revokeObjectURL(objectUrl);
 }
 
-/**
- * Admin Report Dashboard consuming report-service APIs for filtered summaries,
- * charts, paginated tables, and PDF / Excel exports.
- */
-export function Reports() {
+function MemberDashboard({ user }) {
+  const [businesses, setBusinesses] = useState([]);
+  const [isLoading, setIsLoading] = useState(true);
+  const [error, setError] = useState('');
+
+  async function loadMyBusinesses() {
+    setIsLoading(true);
+    setError('');
+    try {
+      const data = await getBusinesses();
+      setBusinesses(Array.isArray(data) ? data : []);
+    } catch (err) {
+      setError(err?.message || 'Unable to load your registered businesses.');
+    } finally {
+      setIsLoading(false);
+    }
+  }
+
+  useEffect(() => {
+    loadMyBusinesses();
+  }, []);
+
+  const counts = useMemo(
+    () => ({
+      total: businesses.length,
+      approved: businesses.filter((b) => b.status === 'approved').length,
+      pending: businesses.filter((b) => b.status === 'pending').length,
+      rejected: businesses.filter((b) => b.status === 'rejected').length,
+    }),
+    [businesses]
+  );
+
+  return (
+    <div className="stack-lg">
+      <header className="page-header">
+        <div>
+          <h1>My Dashboard</h1>
+          <p>
+            Signed in as <strong>{user?.username || 'Member'}</strong> (
+            {user?.email || 'Registered Account'}). Track your business registrations
+            and approval statuses.
+          </p>
+        </div>
+
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.6rem' }}>
+          <Link to="/register">
+            <Button size="sm">Register Business</Button>
+          </Link>
+          <Link to="/submissions">
+            <Button variant="secondary" size="sm">
+              Submit Listing
+            </Button>
+          </Link>
+        </div>
+      </header>
+
+      <section className="stats-grid" aria-label="My business summary">
+        <div className="stat-card">
+          <span className="stat-label">My Businesses</span>
+          <span className="stat-value">{counts.total}</span>
+          <span className="stat-hint">Registered under your account</span>
+        </div>
+        <div className="stat-card">
+          <span className="stat-label">Approved</span>
+          <span className="stat-value">{counts.approved}</span>
+          <span className="stat-hint">Live in public search</span>
+        </div>
+        <div className="stat-card">
+          <span className="stat-label">Pending Review</span>
+          <span className="stat-value">{counts.pending}</span>
+          <span className="stat-hint">Awaiting moderation</span>
+        </div>
+        <div className="stat-card">
+          <span className="stat-label">Rejected</span>
+          <span className="stat-value">{counts.rejected}</span>
+          <span className="stat-hint">Requires updates before resubmission</span>
+        </div>
+      </section>
+
+      {isLoading && <LoadingState label="Loading your businesses..." count={2} />}
+
+      {!isLoading && error && (
+        <ErrorState
+          title="Could not load your businesses"
+          description={error}
+          onRetry={loadMyBusinesses}
+        />
+      )}
+
+      {!isLoading && !error && businesses.length === 0 && (
+        <EmptyState
+          title="You have not registered any businesses yet"
+          description="Register a business to track its moderation status from your dashboard."
+          actionLabel="Register Business"
+        />
+      )}
+
+      {!isLoading && !error && businesses.length > 0 && (
+        <Card
+          padding="lg"
+          title="My Registered Businesses"
+          subtitle="Review current status and contact details for your directory entries."
+        >
+          <div className="table-wrap">
+            <table className="data-table">
+              <thead>
+                <tr>
+                  <th>Business</th>
+                  <th>Category</th>
+                  <th>Area</th>
+                  <th>Status</th>
+                  <th>Notes</th>
+                </tr>
+              </thead>
+              <tbody>
+                {businesses.map((business) => (
+                  <tr key={business.id}>
+                    <td>
+                      <Link
+                        to={`/business/${business.id}`}
+                        style={{ fontWeight: 600, color: '#078930' }}
+                      >
+                        {business.name}
+                      </Link>
+                    </td>
+                    <td>{business.category}</td>
+                    <td>{business.sub_city || business.city}</td>
+                    <td>
+                      <StatusBadge status={business.status} />
+                    </td>
+                    <td>{business.rejection_reason || business.address || '—'}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </Card>
+      )}
+    </div>
+  );
+}
+
+function AdminDashboard() {
   const [filterOptions, setFilterOptions] = useState({
     category: [],
     sub_city: [],
@@ -67,6 +220,16 @@ export function Reports() {
 
   const [exportingType, setExportingType] = useState(null);
   const [exportStatus, setExportStatus] = useState({ type: null, message: '' });
+
+  const [users, setUsers] = useState([]);
+  const [userFilter, setUserFilter] = useState('pending');
+  const [isLoadingUsers, setIsLoadingUsers] = useState(true);
+  const [usersError, setUsersError] = useState('');
+  const [actingUserId, setActingUserId] = useState(null);
+  const [userActionStatus, setUserActionStatus] = useState({
+    type: null,
+    message: '',
+  });
 
   async function loadFilters() {
     try {
@@ -102,6 +265,19 @@ export function Reports() {
     }
   }
 
+  async function loadUsers(statusFilter = userFilter) {
+    setIsLoadingUsers(true);
+    setUsersError('');
+    try {
+      const data = await getUsers({ status: statusFilter });
+      setUsers(Array.isArray(data) ? data : []);
+    } catch (err) {
+      setUsersError(err?.message || 'Unable to load user accounts.');
+    } finally {
+      setIsLoadingUsers(false);
+    }
+  }
+
   useEffect(() => {
     loadFilters();
   }, []);
@@ -115,6 +291,10 @@ export function Reports() {
     filters.startDate,
     filters.endDate,
   ]);
+
+  useEffect(() => {
+    loadUsers(userFilter);
+  }, [userFilter]);
 
   const rows = report?.rows || [];
   const totalBusinesses = report?.total ?? 0;
@@ -173,14 +353,46 @@ export function Reports() {
     }
   }
 
+  async function handleUserModeration(targetUser, action) {
+    setUserActionStatus({ type: null, message: '' });
+    setActingUserId(targetUser.id);
+    try {
+      const updated =
+        action === 'approve'
+          ? await approveUser(targetUser.id)
+          : await rejectUser(targetUser.id);
+      setUsers((prev) => {
+        const mapped = prev.map((item) =>
+          String(item.id) === String(updated.id) ? updated : item
+        );
+        return userFilter
+          ? mapped.filter((item) => item.status === userFilter)
+          : mapped;
+      });
+      setUserActionStatus({
+        type: 'success',
+        message: `User "${updated.username}" has been ${updated.status}.`,
+      });
+    } catch (err) {
+      setUserActionStatus({
+        type: 'error',
+        message:
+          err?.message ||
+          `Failed to ${action} user "${targetUser.username}".`,
+      });
+    } finally {
+      setActingUserId(null);
+    }
+  }
+
   return (
     <div className="stack-lg">
       <header className="page-header">
         <div>
           <h1>Report Dashboard</h1>
           <p>
-            Analyze registered businesses by category, area, status, and date range.
-            Export official PDF and Excel reports.
+            Analyze registered businesses by category, area, status, and date range,
+            export official PDF and Excel reports, and approve or reject pending users.
           </p>
         </div>
 
@@ -332,8 +544,130 @@ export function Reports() {
           />
         </>
       )}
+
+      <Card
+        padding="lg"
+        title="User Account Approvals"
+        subtitle="Approve or reject registered user accounts immediately."
+        headerAction={
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+            <Users size={16} color="#078930" aria-hidden="true" />
+            <select
+              aria-label="Filter users by status"
+              className="field-control"
+              style={{ width: 'auto', padding: '0.35rem 0.6rem' }}
+              value={userFilter}
+              onChange={(event) => setUserFilter(event.target.value)}
+            >
+              <option value="pending">Pending</option>
+              <option value="approved">Approved</option>
+              <option value="rejected">Rejected</option>
+              <option value="">All users</option>
+            </select>
+          </div>
+        }
+      >
+        <div className="stack-md">
+          <Alert variant={userActionStatus.type}>{userActionStatus.message}</Alert>
+
+          {isLoadingUsers && <LoadingState label="Loading user accounts..." count={2} />}
+
+          {!isLoadingUsers && usersError && (
+            <ErrorState
+              title="Could not load user accounts"
+              description={usersError}
+              onRetry={() => loadUsers(userFilter)}
+            />
+          )}
+
+          {!isLoadingUsers && !usersError && users.length === 0 && (
+            <EmptyState
+              title="No users match this status filter"
+              description="Switch the status dropdown to view other registered accounts."
+            />
+          )}
+
+          {!isLoadingUsers && !usersError && users.length > 0 && (
+            <div className="table-wrap">
+              <table className="data-table" aria-label="User approvals table">
+                <thead>
+                  <tr>
+                    <th>Username</th>
+                    <th>Email</th>
+                    <th>Role</th>
+                    <th>Status</th>
+                    <th style={{ textAlign: 'right' }}>Actions</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {users.map((item) => {
+                    const userStatus = String(
+                      item.status || (item.is_active ? 'approved' : 'pending')
+                    ).toLowerCase();
+                    const busy = String(actingUserId) === String(item.id);
+                    return (
+                      <tr key={item.id}>
+                        <td style={{ fontWeight: 600 }}>{item.username}</td>
+                        <td>{item.email}</td>
+                        <td style={{ textTransform: 'capitalize' }}>{item.role}</td>
+                        <td>
+                          <StatusBadge status={userStatus} />
+                        </td>
+                        <td style={{ textAlign: 'right' }}>
+                          <div
+                            style={{
+                              display: 'inline-flex',
+                              gap: '0.4rem',
+                              justifyContent: 'flex-end',
+                            }}
+                          >
+                            {userStatus !== 'approved' && (
+                              <Button
+                                size="sm"
+                                variant="primary"
+                                isLoading={busy}
+                                leftIcon={<CheckCircle2 size={14} />}
+                                onClick={() => handleUserModeration(item, 'approve')}
+                              >
+                                Approve
+                              </Button>
+                            )}
+                            {userStatus !== 'rejected' && item.role !== 'admin' && (
+                              <Button
+                                size="sm"
+                                variant="danger"
+                                isLoading={busy}
+                                leftIcon={<XCircle size={14} />}
+                                onClick={() => handleUserModeration(item, 'reject')}
+                              >
+                                Reject
+                              </Button>
+                            )}
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+      </Card>
     </div>
   );
+}
+
+/**
+ * Role-aware Dashboard: regular users manage their own registered businesses without
+ * analytics charts or report downloads; admins get full analytics, exports, and user approvals.
+ */
+export function Reports() {
+  const auth = useAuth();
+  if (auth?.isAdmin) {
+    return <AdminDashboard />;
+  }
+  return <MemberDashboard user={auth?.user} />;
 }
 
 export default Reports;
