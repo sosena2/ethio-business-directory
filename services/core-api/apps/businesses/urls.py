@@ -6,10 +6,14 @@ from .views import (
     BusinessListCreateView,
     BusinessRejectionView,
     CategoryListView,
+    PublicBusinessDetailView,
+    PublicBusinessListView,
     SubCityListView,
 )
 
 urlpatterns = [
+    path("public/", PublicBusinessListView.as_view(), name="business-public-list"),
+    path("public/<int:pk>/", PublicBusinessDetailView.as_view(), name="business-public-detail"),
     path("categories/", CategoryListView.as_view(), name="business-categories"),
     path("sub-cities/", SubCityListView.as_view(), name="business-sub-cities"),
     path("", BusinessListCreateView.as_view(), name="business-list-create"),
