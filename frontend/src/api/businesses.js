@@ -4,4 +4,6 @@ export {
   registerBusiness,
   getListings,
   submitListing,
+  approveBusiness,
+  rejectBusiness,
 } from '../services/api.js';
