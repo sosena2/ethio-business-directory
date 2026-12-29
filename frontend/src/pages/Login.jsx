@@ -1,6 +1,6 @@
 import { useState } from 'react';
-import { Lock, LogIn, Mail, UserPlus } from 'lucide-react';
-import { useLocation, useNavigate } from 'react-router-dom';
+import { Lock, Mail } from 'lucide-react';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import {
   registerAccount,
   resendEmailOtp,
@@ -138,152 +138,183 @@ export function Login() {
     }
   }
 
+  function switchMode(nextMode) {
+    setMode(nextMode);
+    setStatus({ type: null, message: '' });
+  }
+
   return (
-    <div style={{ maxWidth: '30rem', margin: '1rem auto' }} className="stack-md">
-      <div style={{ display: 'flex', gap: '0.5rem' }} role="tablist" aria-label="Account mode">
-        <Button
-          role="tab"
-          aria-selected={mode === 'login'}
-          variant={mode === 'login' ? 'primary' : 'secondary'}
-          size="sm"
-          leftIcon={<LogIn size={14} />}
-          onClick={() => {
-            setMode('login');
-            setStatus({ type: null, message: '' });
-          }}
-        >
-          Sign In
-        </Button>
-        <Button
-          role="tab"
-          aria-selected={mode === 'register'}
-          variant={mode === 'register' ? 'primary' : 'secondary'}
-          size="sm"
-          leftIcon={<UserPlus size={14} />}
-          onClick={() => {
-            setMode('register');
-            setStatus({ type: null, message: '' });
-          }}
-        >
-          Create Account
-        </Button>
-      </div>
-
-      <Card
-        padding="lg"
-        title={
-          mode === 'login'
-            ? 'Sign In to Ethiopian Directory'
-            : mode === 'register'
-              ? 'Create a Business Owner Account'
-              : 'Verify Your Email'
-        }
-        subtitle={
-          mode === 'login'
-            ? 'Access business registration, listing submissions, and admin tools.'
-            : mode === 'register'
-              ? 'Register with your email address to receive an activation OTP.'
-              : 'Confirm the 6-digit code sent to your email before signing in.'
-        }
-      >
-        <div className="stack-md">
-          <Alert variant={status.type}>{status.message}</Alert>
-
-          {mode === 'login' && (
-            <form className="form-stack" onSubmit={handleLoginSubmit} noValidate>
-              <Input
-                label="Username"
-                name="username"
-                value={username}
-                onChange={(event) => setUsername(event.target.value)}
-                placeholder="Enter your username"
-                required
-              />
-              <Input
-                label="Password"
-                name="password"
-                type="password"
-                value={password}
-                onChange={(event) => setPassword(event.target.value)}
-                placeholder="Enter your password"
-                leftIcon={<Lock size={15} />}
-                required
-              />
-              <Button type="submit" isLoading={isSubmitting} fullWidth>
-                Sign In
-              </Button>
-            </form>
-          )}
-
-          {mode === 'register' && (
-            <form className="form-stack" onSubmit={handleRegisterSubmit} noValidate>
-              <Input
-                label="Username"
-                name="regUsername"
-                value={username}
-                onChange={(event) => setUsername(event.target.value)}
-                placeholder="Choose a username"
-                required
-              />
-              <Input
-                label="Email Address"
-                name="regEmail"
-                type="email"
-                value={email}
-                onChange={(event) => setEmail(event.target.value)}
-                placeholder="owner@business.et"
-                leftIcon={<Mail size={15} />}
-                required
-              />
-              <Input
-                label="Password"
-                name="regPassword"
-                type="password"
-                value={password}
-                onChange={(event) => setPassword(event.target.value)}
-                placeholder="At least 8 characters"
-                leftIcon={<Lock size={15} />}
-                required
-              />
-              <Button type="submit" isLoading={isSubmitting} fullWidth>
-                Create Account
-              </Button>
-            </form>
-          )}
-
-          {mode === 'verify' && (
-            <form className="form-stack" onSubmit={handleVerifyOtp} noValidate>
-              <Input
-                label="Email Address"
-                name="otpEmail"
-                type="email"
-                value={email}
-                onChange={(event) => setEmail(event.target.value)}
-                placeholder="owner@business.et"
-                leftIcon={<Mail size={15} />}
-                required
-              />
-              <Input
-                label="Verification Code"
-                name="otpCode"
-                value={otpCode}
-                onChange={(event) => setOtpCode(event.target.value)}
-                placeholder="6-digit OTP code"
-                maxLength={6}
-                required
-              />
-              <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
-                <Button type="submit" isLoading={isSubmitting}>
-                  Verify Email
-                </Button>
-                <Button type="button" variant="secondary" onClick={handleResendOtp}>
-                  Resend Code
-                </Button>
-              </div>
-            </form>
-          )}
+    <div className="auth-page">
+      <div className="auth-shell">
+        <div className="auth-brand">
+          <Link to="/" className="auth-brand-title">
+            Ethiopian Business Registry
+          </Link>
+          <p className="auth-brand-subtitle">
+            Verified directory &amp; business registration portal
+          </p>
         </div>
-      </Card>
+
+        <Card
+          padding="none"
+          className="auth-card"
+        >
+          <div className="eth-tricolor-bar" aria-hidden="true" />
+          <div className="card-content-pad stack-md" style={{ padding: '1.75rem' }}>
+            <div>
+              <h2 className="card-title">
+                {mode === 'login'
+                  ? 'Sign In'
+                  : mode === 'register'
+                    ? 'Create Account'
+                    : 'Verify Your Email'}
+              </h2>
+              <p className="card-subtitle" style={{ marginTop: '0.25rem' }}>
+                {mode === 'login'
+                  ? 'Access business registration, listing submissions, and admin tools.'
+                  : mode === 'register'
+                    ? 'Register with your email address to receive an activation OTP.'
+                    : 'Confirm the 6-digit code sent to your email before signing in.'}
+              </p>
+            </div>
+
+            <Alert variant={status.type}>{status.message}</Alert>
+
+            {mode === 'login' && (
+              <form className="form-stack" onSubmit={handleLoginSubmit} noValidate>
+                <Input
+                  label="Username"
+                  name="username"
+                  value={username}
+                  onChange={(event) => setUsername(event.target.value)}
+                  placeholder="Enter your username"
+                  required
+                />
+                <Input
+                  label="Password"
+                  name="password"
+                  type="password"
+                  value={password}
+                  onChange={(event) => setPassword(event.target.value)}
+                  placeholder="Enter your password"
+                  leftIcon={<Lock size={15} />}
+                  required
+                />
+                <Button type="submit" isLoading={isSubmitting} fullWidth>
+                  Sign In
+                </Button>
+              </form>
+            )}
+
+            {mode === 'register' && (
+              <form className="form-stack" onSubmit={handleRegisterSubmit} noValidate>
+                <Input
+                  label="Username"
+                  name="regUsername"
+                  value={username}
+                  onChange={(event) => setUsername(event.target.value)}
+                  placeholder="Choose a username"
+                  required
+                />
+                <Input
+                  label="Email Address"
+                  name="regEmail"
+                  type="email"
+                  value={email}
+                  onChange={(event) => setEmail(event.target.value)}
+                  placeholder="owner@business.et"
+                  leftIcon={<Mail size={15} />}
+                  required
+                />
+                <Input
+                  label="Password"
+                  name="regPassword"
+                  type="password"
+                  value={password}
+                  onChange={(event) => setPassword(event.target.value)}
+                  placeholder="At least 8 characters"
+                  leftIcon={<Lock size={15} />}
+                  required
+                />
+                <Button type="submit" isLoading={isSubmitting} fullWidth>
+                  Create Account
+                </Button>
+              </form>
+            )}
+
+            {mode === 'verify' && (
+              <form className="form-stack" onSubmit={handleVerifyOtp} noValidate>
+                <Input
+                  label="Email Address"
+                  name="otpEmail"
+                  type="email"
+                  value={email}
+                  onChange={(event) => setEmail(event.target.value)}
+                  placeholder="owner@business.et"
+                  leftIcon={<Mail size={15} />}
+                  required
+                />
+                <Input
+                  label="Verification Code"
+                  name="otpCode"
+                  value={otpCode}
+                  onChange={(event) => setOtpCode(event.target.value)}
+                  placeholder="6-digit OTP code"
+                  maxLength={6}
+                  required
+                />
+                <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
+                  <Button type="submit" isLoading={isSubmitting}>
+                    Verify Email
+                  </Button>
+                  <Button type="button" variant="secondary" onClick={handleResendOtp}>
+                    Resend Code
+                  </Button>
+                </div>
+              </form>
+            )}
+
+            <div className="auth-switch">
+              {mode === 'login' && (
+                <>
+                  Don&apos;t have an account?
+                  <button
+                    type="button"
+                    className="auth-switch-btn"
+                    onClick={() => switchMode('register')}
+                  >
+                    Create account
+                  </button>
+                </>
+              )}
+              {mode === 'register' && (
+                <>
+                  Already have an account?
+                  <button
+                    type="button"
+                    className="auth-switch-btn"
+                    onClick={() => switchMode('login')}
+                  >
+                    Sign in
+                  </button>
+                </>
+              )}
+              {mode === 'verify' && (
+                <>
+                  Already verified?
+                  <button
+                    type="button"
+                    className="auth-switch-btn"
+                    onClick={() => switchMode('login')}
+                  >
+                    Back to sign in
+                  </button>
+                </>
+              )}
+            </div>
+          </div>
+        </Card>
+      </div>
     </div>
   );
 }

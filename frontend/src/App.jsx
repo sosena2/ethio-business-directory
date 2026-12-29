@@ -51,9 +51,11 @@ export function App() {
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>
         </main>
-        <footer className="footer">
-          Ethiopian Business Directory &middot; Map, Listings &amp; Report Dashboard
-        </footer>
+        {!isAuthPage && (
+          <footer className="footer">
+            Ethiopian Business Directory &middot; Map, Listings &amp; Report Dashboard
+          </footer>
+        )}
       </div>
     </AuthProvider>
   );
