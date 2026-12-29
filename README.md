@@ -2,6 +2,8 @@
 
 A service-based directory for discovering Ethiopian businesses. The repository brings together a Django and GeoDjango core API, an Nginx API gateway, a reporting service, and a React frontend, with PostGIS for spatial data. Supporting geocoding and notification services are also present in the repository.
 
+Project documentation: [P3 Project Documentation](docs/documentation.md)
+
 ## Contents
 
 - [Project overview](#project-overview)
@@ -100,7 +102,7 @@ Colab link:[https://colab.research.google.com/drive/1NmrOh1t2NZkDxUuf5claKnvDJSc
 
 The frontend is a React + Vite application located in `frontend/` and is included in the root Compose stack.
 
-UI design / Figma prototype: <https://ethiopian-business-directory.ai.studio/>
+UI design / Figma prototype: [Figma](https://www.figma.com/proto/3pXhpoxSHjKzr45pd2lBiF/Ethiopian-Business-Directory-%E2%80%94-figma-design?node-id=1-2&p=f&t=MVtWHKcF8fP00aQB-1&scaling=min-zoom&content-scaling=fixed&page-id=0%3A1&starting-point-node-id=1%3A2&show-proto-sidebar=1)
 
 In development, Vite proxies `/api/*` and `/reports/*` to the API gateway. Compose sets the proxy target to the `api-gateway` service, keeping browser requests same-origin. Set `VITE_USE_MOCKS=true` only when running without backend services.
 
