@@ -1,4 +1,4 @@
-import { Navigate, Route, Routes } from 'react-router-dom';
+import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { ProtectedRoute } from './components/ProtectedRoute.jsx';
 import { Navbar } from './components/shared/index.js';
 import { AuthProvider } from './context/AuthContext.jsx';
@@ -11,10 +11,13 @@ import { Reports } from './pages/Reports.jsx';
 import { SubmissionsPage } from './pages/SubmissionsPage.jsx';
 
 export function App() {
+  const location = useLocation();
+  const isAuthPage = location.pathname === '/login';
+
   return (
     <AuthProvider>
       <div className="app-shell">
-        <Navbar />
+        {!isAuthPage && <Navbar />}
         <main className="main-content">
           <Routes>
             <Route path="/" element={<HomePage />} />
