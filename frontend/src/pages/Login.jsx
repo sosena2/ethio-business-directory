@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Lock, LogIn, Mail, ShieldCheck, UserPlus } from 'lucide-react';
+import { Lock, LogIn, Mail, UserPlus } from 'lucide-react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import {
   registerAccount,
@@ -166,19 +166,6 @@ export function Login() {
           }}
         >
           Create Account
-        </Button>
-        <Button
-          role="tab"
-          aria-selected={mode === 'verify'}
-          variant={mode === 'verify' ? 'primary' : 'secondary'}
-          size="sm"
-          leftIcon={<ShieldCheck size={14} />}
-          onClick={() => {
-            setMode('verify');
-            setStatus({ type: null, message: '' });
-          }}
-        >
-          Verify OTP
         </Button>
       </div>
 

@@ -53,7 +53,7 @@ describe('Authentication and role-based dashboard access', () => {
     ).not.toBeInTheDocument();
   });
 
-  it('supports account creation and email OTP verification tabs', async () => {
+  it('hides Verify OTP on sign-in and shows email OTP verification after registration', async () => {
     vi.stubEnv('VITE_USE_MOCKS', 'true');
     resetMockStore();
     window.localStorage.clear();
@@ -65,7 +65,14 @@ describe('Authentication and role-based dashboard access', () => {
       </MemoryRouter>
     );
 
+    expect(
+      screen.queryByRole('tab', { name: /verify otp/i })
+    ).not.toBeInTheDocument();
+
     await user.click(screen.getByRole('tab', { name: /create account/i }));
+    expect(
+      screen.queryByRole('tab', { name: /verify otp/i })
+    ).not.toBeInTheDocument();
     await user.type(screen.getByLabelText(/username/i), 'abeba');
     await user.type(screen.getByLabelText(/email address/i), 'abeba@example.et');
     await user.type(screen.getByLabelText(/password/i), 'strongpass123');
