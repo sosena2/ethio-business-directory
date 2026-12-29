@@ -66,10 +66,28 @@ describe('Authentication and role-based dashboard access', () => {
     );
 
     expect(
+      screen.queryByRole('navigation', { name: /primary navigation/i })
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('link', { name: /ethiopian directory/i })
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('link', { name: /register business/i })
+    ).not.toBeInTheDocument();
+    expect(
       screen.queryByRole('tab', { name: /verify otp/i })
     ).not.toBeInTheDocument();
 
     await user.click(screen.getByRole('tab', { name: /create account/i }));
+    expect(
+      screen.queryByRole('navigation', { name: /primary navigation/i })
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('link', { name: /ethiopian directory/i })
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('link', { name: /register business/i })
+    ).not.toBeInTheDocument();
     expect(
       screen.queryByRole('tab', { name: /verify otp/i })
     ).not.toBeInTheDocument();
