@@ -20,7 +20,7 @@ describe('Authentication and role-based dashboard access', () => {
 
     await waitFor(() => {
       expect(
-        screen.getByRole('heading', { name: 'Sign In to Ethiopian Directory' })
+        screen.getByRole('heading', { name: 'Sign In' })
       ).toBeInTheDocument();
     });
 
@@ -75,10 +75,20 @@ describe('Authentication and role-based dashboard access', () => {
       screen.queryByRole('link', { name: /register business/i })
     ).not.toBeInTheDocument();
     expect(
+      screen.queryByRole('contentinfo')
+    ).not.toBeInTheDocument();
+    expect(
       screen.queryByRole('tab', { name: /verify otp/i })
     ).not.toBeInTheDocument();
 
-    await user.click(screen.getByRole('tab', { name: /create account/i }));
+    expect(
+      screen.getByRole('link', { name: /ethiopian business registry/i })
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole('tablist')
+    ).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: /create account/i }));
     expect(
       screen.queryByRole('navigation', { name: /primary navigation/i })
     ).not.toBeInTheDocument();
@@ -87,6 +97,9 @@ describe('Authentication and role-based dashboard access', () => {
     ).not.toBeInTheDocument();
     expect(
       screen.queryByRole('link', { name: /register business/i })
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('contentinfo')
     ).not.toBeInTheDocument();
     expect(
       screen.queryByRole('tab', { name: /verify otp/i })
