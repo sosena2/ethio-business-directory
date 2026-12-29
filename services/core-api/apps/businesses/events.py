@@ -10,6 +10,7 @@ from django.db import transaction
 from django.utils import timezone
 
 from .models import OutboxEvent
+from apps.accounts.events import wake_notification_service
 
 log = logging.getLogger("core_api.events")
 
@@ -36,6 +37,7 @@ def build_event_body(event, recipient, business_id, business_name, reason=""):
 
 
 def publish_listing_event(event, recipient, business_id, business_name, reason=""):
+    wake_notification_service()
     if event not in ALLOWED_EVENTS:
         raise ValueError(f"Unsupported listing event: {event}")
 

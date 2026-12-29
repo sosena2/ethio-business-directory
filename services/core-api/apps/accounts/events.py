@@ -1,7 +1,8 @@
 import json
 import logging
 import os
-
+import threading
+from urllib.request import urlopen
 import pika
 from django.db import transaction
 
@@ -10,8 +11,23 @@ log = logging.getLogger("core_api.events")
 EXCHANGE = "business.events"
 EVENT_EMAIL_OTP = "email_otp_requested"
 
+def wake_notification_service():
+    """Wake the sleeping notification service without delaying the user."""
+    url = os.getenv("NOTIFICATION_WAKE_URL")
+    if not url:
+        return
+
+    def ping():
+        try:
+            with urlopen(url, timeout=90):
+                pass
+        except Exception as exc:
+            log.warning("could not wake notification service (%s)", type(exc).__name__)
+
+    threading.Thread(target=ping, daemon=True).start()
 
 def publish_otp_event(recipient, username, code, expires_in_minutes):
+    wake_notification_service()
     body = {
         "event": EVENT_EMAIL_OTP,
         "recipient": recipient,
